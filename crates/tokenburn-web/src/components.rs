@@ -26,7 +26,7 @@ pub async fn brand(active: String) -> Result<impl View> {
     let (c_dash, c_set, c_about) = (pick("dashboard"), pick("settings"), pick("about"));
     Ok(view! {
         <div class="brand">
-            <h1><a href="/" style="color:inherit">"🔥 TokenBurn"</a> <small class="ver">(tokenburn_core::appinfo::version_label())</small></h1>
+            <h1><a href="/" class="logo"><img class="logo-img" src="/icon.svg" alt="" width="32" height="32"><span>"TokenBurn"</span></a> <small class="ver">(tokenburn_core::appinfo::version_label())</small></h1>
             <nav class="tabs" aria-label="Pages">
                 <a class=(c_dash) href="/">"Dashboard"</a>
                 <a class=(c_set) href="/settings">"⚙ Settings"</a>

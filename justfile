@@ -241,9 +241,9 @@ coverage:
 LINUX_TARGET := "x86_64-unknown-linux-gnu"
 MUSL_TARGET := "x86_64-unknown-linux-musl"
 
-# Regenerate every icon asset (PNG set, .ico, .icns, window icon) — needs Pillow
+# Regenerate every icon asset (PNG set, .ico, .icns, window and Dock icon, web copy) from assets/icons/tokenburn.svg — needs resvg and magick
 icons:
-    python3 scripts/gen_icons.py
+    nu scripts/icons.nu --id tokenburn --gui-assets crates/tokenburn-gui/assets
 
 # Bundle the web runtime into dist/web-assets + target/release/assets (live mode for local release runs)
 bundle-web-release: _check-topcoat

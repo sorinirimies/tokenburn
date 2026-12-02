@@ -11,7 +11,7 @@ VERSION="$1"
 TARGET="$2"
 DIST="dist"
 ARCH=$(uname -m)
-ICON_SRC="assets/icons/tokenburn.png"
+ICON_SRC="assets/icons/tokenburn-256.png"
 
 if [ ! -f "$ICON_SRC" ]; then
     echo "❌ $ICON_SRC missing — run: python3 scripts/gen_icons.py"

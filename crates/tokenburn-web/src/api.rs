@@ -4,8 +4,9 @@ use topcoat::{
     Result,
     context::Cx,
     router::{
+        Body, HeaderValue,
         content::{Css, Json},
-        query_params, route,
+        header, query_params, route,
     },
 };
 
@@ -32,6 +33,27 @@ async fn health() -> Result<Json<&'static str>> {
 #[route(GET "/api/themes")]
 async fn themes() -> Result<Json<serde_json::Value>> {
     Ok(Json(crate::theme::catalogue()))
+}
+
+/// The app icon (a copy of the master SVG, kept in step by `just icons`): the favicon
+/// and the header logo.
+const ICON_SVG: &str = include_str!("../assets/tokenburn.svg");
+
+#[route(GET "/icon.svg")]
+async fn icon() -> Result<([(header::HeaderName, HeaderValue); 2], Body)> {
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("image/svg+xml"),
+            ),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=86400"),
+            ),
+        ],
+        Body::from(ICON_SVG),
+    ))
 }
 
 #[route(GET "/style.css")]

@@ -41,7 +41,8 @@ clap         = { version = "4", features = ["derive", "env"] }
 # GUI (Iced). Default features are kept on purpose: `x11` + `wayland` (both
 # dlopen'ed at runtime, so one Linux binary runs on either session type and on
 # any distro) and `wgpu` + `tiny-skia` (GPU rendering with a software fallback).
-iced         = { version = "0.14", features = ["advanced", "canvas"] }
+iced         = { version = "0.14", features = ["advanced", "canvas", "image"] }
+winresource  = { version = "0.1", default-features = false }  # the .exe icon (build scripts of the four binaries)
 
 # TUI (Ratatui)
 ratatui      = "0.30"

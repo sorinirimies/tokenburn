@@ -28,6 +28,8 @@ allow = [
     "Unicode-3.0",
     "Unicode-DFS-2016",
     "Zlib",
+    # libfuzzer-sys bundles LLVM code (NCSA): via iced's image feature → image → rav1e.
+    "NCSA",
     "MPL-2.0",
     "BSL-1.0",
     "Unlicense",

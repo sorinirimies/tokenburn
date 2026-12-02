@@ -42,7 +42,7 @@ chmod +x "${BUNDLE}/Contents/MacOS/tokenburn-gui"
 if [ -f "$ICNS" ]; then
     cp "$ICNS" "${BUNDLE}/Contents/Resources/tokenburn.icns"
 else
-    echo "⚠️  $ICNS missing — the app will have a generic icon (run: python3 scripts/gen_icons.py)"
+    echo "⚠️  $ICNS missing — the app will have a generic icon (run: just icons)"
 fi
 
 cat > "${BUNDLE}/Contents/Info.plist" <<PLIST

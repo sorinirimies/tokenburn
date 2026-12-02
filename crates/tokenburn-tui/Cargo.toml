@@ -31,3 +31,7 @@ tui-nuances   = { workspace = true }
 anyhow         = { workspace = true }
 clap           = { workspace = true }
 chrono         = { workspace = true }
+
+# Windows: `build.rs` embeds assets/tokenburn.ico into tokenburn-tui.exe (Explorer, shortcuts).
+[target.'cfg(windows)'.build-dependencies]
+winresource = { workspace = true }

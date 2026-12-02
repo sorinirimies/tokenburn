@@ -26,6 +26,17 @@ async fn health_and_static_assets() {
 }
 
 #[tokio::test]
+async fn the_app_icon_is_served_and_linked() {
+    let addr = start().await;
+    let icon = get(addr, "/icon.svg").await;
+    assert_eq!(icon.status, 200);
+    assert!(icon.headers.contains("image/svg+xml"));
+    assert!(icon.body.starts_with("<svg"));
+    let page = get(addr, "/").await.body;
+    assert!(page.contains(r#"rel="icon""#) && page.contains(r#"src="/icon.svg""#));
+}
+
+#[tokio::test]
 async fn the_dashboard_renders_summary_charts_and_table() {
     let addr = start().await;
     let r = get(addr, &format!("/?{ALL_DAILY}")).await;

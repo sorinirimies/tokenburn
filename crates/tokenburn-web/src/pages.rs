@@ -37,6 +37,7 @@ pub async fn document(
                     <meta http-equiv="refresh" content="10">
                 }
                 <title>(title)</title>
+                <link rel="icon" type="image/svg+xml" href="/icon.svg">
                 <link rel="stylesheet" href="/style.css">
                 // The theme's CSS variables override the stylesheet's defaults.
                 theme_style(index: theme)

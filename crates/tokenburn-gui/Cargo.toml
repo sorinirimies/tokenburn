@@ -35,3 +35,7 @@ tracing-subscriber = { workspace = true }
 objc2            = "0.5"
 objc2-app-kit    = { version = "0.2", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSResponder"] }
 objc2-foundation = { version = "0.2", features = ["NSString", "NSObject"] }
+
+# Windows: `build.rs` embeds assets/tokenburn.ico into tokenburn-gui.exe (Explorer, shortcuts).
+[target.'cfg(windows)'.build-dependencies]
+winresource = { workspace = true }

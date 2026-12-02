@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🔥 TokenBurn
+<img src="assets/icons/tokenburn-256.png" width="128" alt="TokenBurn icon">
+
+# TokenBurn
 
 **See what your AI coding agents cost you — in tokens and dollars, from the logs already on your disk.**
 

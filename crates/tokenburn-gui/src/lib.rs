@@ -7,6 +7,7 @@
 mod macros;
 
 pub mod args;
+pub mod brand;
 pub mod features;
 pub mod message;
 pub mod state;

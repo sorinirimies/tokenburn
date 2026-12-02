@@ -43,7 +43,10 @@ fn spinner(state: &TokenBurn) -> Element<'_, Message> {
 
 pub fn view(state: &TokenBurn, layout: LayoutClass) -> Element<'_, Message> {
     let title = row![
-        text("🔥 TokenBurn").size(22).style(text::primary),
+        iced::widget::image(crate::brand::image())
+            .width(30)
+            .height(30),
+        text("TokenBurn").size(22).style(text::primary),
         text(tokenburn_core::appinfo::version_label())
             .size(13)
             .style(text::secondary),

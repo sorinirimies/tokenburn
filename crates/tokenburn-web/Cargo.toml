@@ -29,3 +29,7 @@ clap           = { workspace = true }
 
 [dev-dependencies]
 rusqlite = { workspace = true }
+
+# Windows: `build.rs` embeds assets/tokenburn.ico into tokenburn-web.exe (Explorer, shortcuts).
+[target.'cfg(windows)'.build-dependencies]
+winresource = { workspace = true }

@@ -1,10 +1,91 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="256" height="256">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- TokenBurn app icon: a token (the ring) with a flame burning through its rim.
+       Master artwork. `just icons` derives every platform icon from this file:
+       the small sizes drop the construction and detail blocks, macOS adds its margin and shadow. -->
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2232"/><stop offset="1" stop-color="#0e1018"/></linearGradient>
-    <linearGradient id="fo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc440"/><stop offset="1" stop-color="#e84028"/></linearGradient>
-    <linearGradient id="fi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff096"/><stop offset="1" stop-color="#ffb03c"/></linearGradient>
+    <clipPath id="tb-tile"><rect width="1024" height="1024" rx="228"/></clipPath>
+    <radialGradient id="tb-bg" cx="0.35" cy="0.25" r="1">
+      <stop offset="0" stop-color="#26232a"/>
+      <stop offset="1" stop-color="#0b0a0d"/>
+    </radialGradient>
+    <linearGradient id="tb-rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.03"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="tb-ivory" gradientUnits="userSpaceOnUse" x1="220" y1="240" x2="760" y2="880">
+      <stop offset="0" stop-color="#fdf9f0"/>
+      <stop offset="1" stop-color="#cfc2aa"/>
+    </linearGradient>
+    <linearGradient id="tb-flame" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#ffd24a"/>
+      <stop offset="0.55" stop-color="#ff8a2a"/>
+      <stop offset="1" stop-color="#e23a22"/>
+    </linearGradient>
+    <linearGradient id="tb-core" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#fff6b0"/>
+      <stop offset="1" stop-color="#ffb23c"/>
+    </linearGradient>
+    <radialGradient id="tb-halo" gradientUnits="userSpaceOnUse" cx="512" cy="540" r="420">
+      <stop offset="0" stop-color="#ff8a2a" stop-opacity="0.38"/>
+      <stop offset="0.6" stop-color="#ff8a2a" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#ff8a2a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="tb-lift" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+    <!-- fine grain: dithers the dark gradient so large sizes show no banding -->
+    <filter id="tb-grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="11"/>
+      <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 -0.4"/>
+    </filter>
+    <path id="tb-flame-shape" d="M 512.0 809.8 C 747.9 809.8, 806.9 580.4, 656.2 423.1 C 603.8 357.6, 616.9 265.8, 564.4 193.7 C 446.5 278.9, 446.5 370.7, 420.2 436.2 C 380.9 396.9, 367.8 357.6, 374.4 305.2 C 249.9 410.0, 217.1 567.3, 302.3 685.3 C 354.7 777.0, 433.4 809.8, 512.0 809.8 Z"/>
+    <!-- the ring, minus a margin around the flame: the flame burns through the rim -->
+    <mask id="tb-ring-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <use href="#tb-flame-shape" transform="translate(512 776) scale(0.66 0.94) translate(-512 -810)" fill="#000" stroke="#000" stroke-width="52" stroke-linejoin="round"/>
+      <path d="M416 300 L 547 190 L 547 420 L 416 420 Z" fill="#000"/>
+    </mask>
   </defs>
-  <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
-  <path d="M 512.0 809.8 C 747.9 809.8, 806.9 580.4, 656.2 423.1 C 603.8 357.6, 616.9 265.8, 564.4 193.7 C 446.5 278.9, 446.5 370.7, 420.2 436.2 C 380.9 396.9, 367.8 357.6, 374.4 305.2 C 249.9 410.0, 217.1 567.3, 302.3 685.3 C 354.7 777.0, 433.4 809.8, 512.0 809.8 Z" fill="url(#fo)"/>
-  <path d="M 524.3 812.7 C 647.0 812.7, 677.6 693.4, 599.3 611.6 C 572.0 577.5, 578.8 529.8, 551.6 492.3 C 490.2 536.6, 490.2 584.3, 476.6 618.4 C 456.1 598.0, 449.3 577.5, 452.7 550.3 C 388.0 604.8, 370.9 686.6, 415.2 747.9 C 442.5 795.6, 483.4 812.7, 524.3 812.7 Z" fill="url(#fi)"/>
+
+  <rect width="1024" height="1024" rx="228" fill="url(#tb-bg)"/>
+  <rect width="1024" height="1024" filter="url(#tb-grain)" clip-path="url(#tb-tile)" opacity="0.06"/>
+  <circle cx="512" cy="540" r="420" fill="url(#tb-halo)" clip-path="url(#tb-tile)"/>
+
+  <!-- construction:start -->
+  <g clip-path="url(#tb-tile)" fill="none" stroke="#ffcf9f" stroke-width="2.5">
+    <circle cx="512" cy="560" r="314" stroke-opacity="0.2"/>
+    <circle cx="512" cy="560" r="246" stroke-opacity="0.2"/>
+    <path d="M512 40 V 984 M40 560 H 984" stroke-opacity="0.12"/>
+    <path d="M372 40 V 984 M652 40 V 984 M40 197 H 984 M40 776 H 984" stroke-opacity="0.1"/>
+    <g stroke-opacity="0.45">
+      <path d="M372 132 H 652 M372 120 V 144 M652 120 V 144"/>
+      <rect x="505" y="553" width="14" height="14"/>
+    </g>
+    <g fill="#ffcf9f" fill-opacity="0.5" stroke="none"><circle cx="547" cy="197" r="5"/><circle cx="512" cy="776" r="5"/><circle cx="198" cy="560" r="5"/><circle cx="826" cy="560" r="5"/></g>
+  </g>
+  <!-- construction:end -->
+  <!-- detail:start -->
+  <!-- spent tokens: small chips rising off the flame -->
+  <g fill="url(#tb-ivory)">
+    <rect x="665" y="165" width="30" height="30" rx="7" transform="rotate(18 680 180)" fill-opacity="0.75"/>
+    <rect x="741" y="232" width="20" height="20" rx="4.5" transform="rotate(-20 751 242)" fill-opacity="0.5"/>
+    <rect x="322" y="176" width="24" height="24" rx="5.5" transform="rotate(32 334 188)" fill-opacity="0.6"/>
+    <rect x="262" y="246" width="16" height="16" rx="3.5" transform="rotate(-12 270 254)" fill-opacity="0.4"/>
+    <rect x="601" y="118" width="16" height="16" rx="3.5" transform="rotate(40 609 126)" fill-opacity="0.4"/>
+    <rect x="410" y="128" width="14" height="14" rx="3" transform="rotate(-28 417 135)" fill-opacity="0.35"/>
+  </g>
+  <!-- detail:end -->
+
+  <!-- mark:start -->
+  <g filter="url(#tb-lift)">
+    <circle cx="512" cy="560" r="280" fill="none" stroke="url(#tb-ivory)" stroke-width="68" mask="url(#tb-ring-mask)"/>
+    <use href="#tb-flame-shape" transform="translate(512 776) scale(0.66 0.94) translate(-512 -810)" fill="url(#tb-flame)"/>
+    <path transform="translate(512 770) scale(0.66 0.94) translate(-524 -812)" d="M 524.3 812.7 C 647.0 812.7, 677.6 693.4, 599.3 611.6 C 572.0 577.5, 578.8 529.8, 551.6 492.3 C 490.2 536.6, 490.2 584.3, 476.6 618.4 C 456.1 598.0, 449.3 577.5, 452.7 550.3 C 388.0 604.8, 370.9 686.6, 415.2 747.9 C 442.5 795.6, 483.4 812.7, 524.3 812.7 Z" fill="url(#tb-core)"/>
+  </g>
+  <!-- mark:end -->
+
+  <!-- rim:start -->
+  <rect x="5" y="5" width="1014" height="1014" rx="223" fill="none" stroke="url(#tb-rim)" stroke-width="10"/>
+  <!-- rim:end -->
 </svg>

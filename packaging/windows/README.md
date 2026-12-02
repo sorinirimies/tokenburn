@@ -40,5 +40,5 @@ commands all resolve exactly as if the script were compiled in place.
 `packaging\windows\tokenburn.ico` is committed (classic BMP entries at
 16/24/32/48 px, which NSIS' legacy icon loader accepts — it rejects
 PNG-compressed entries). Regenerate every icon asset with
-`python3 scripts/gen_icons.py`. `package_windows.sh` fails loudly if the file
+`just icons`. `package_windows.sh` fails loudly if the file
 is missing rather than shipping a placeholder.
