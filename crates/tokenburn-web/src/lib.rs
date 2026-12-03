@@ -18,7 +18,7 @@
 //! Routes use absolute paths and are registered through `.discover()`, so the
 //! file layout never influences URLs.
 //!
-//! **Live mode** (asset bundle present): filters are signals and the data
+//! **Live mode** (browser runtime available, built in): filters are signals and the data
 //! refreshes itself over a WebSocket. **Static mode** (no bundle): GET-form
 //! filters and a `<meta refresh>`.
 
@@ -37,4 +37,5 @@ pub mod style;
 pub mod theme;
 
 mod lifecycle;
+pub mod runtime_bundle;
 pub use app::{ServerOptions, router, serve};
