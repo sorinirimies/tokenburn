@@ -1,55 +1,56 @@
 name: Release
 
+# Push a vX.Y.Z tag (`just release X.Y.Z`): validate tag == Cargo.toml → gate →
+# build the binaries in scripts/project.nu for macOS (arm64, x86-64), Linux
+# (static musl arm64, x86-64) and Windows → GitHub release with the archives +
+# sha256 and git-cliff notes → crates.io, every crate in scripts/project.nu (only
+# if the CRATES_IO_TOKEN secret is set; idempotent).
+
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to release (e.g. v0.7.7)"
+        description: "Tag to release (e.g. v0.2.0)"
         required: true
-        default: ""
 
 permissions:
   contents: write
 
 concurrency:
   group: release
-  # Never cancel a release: a newer run would stop one mid-publish.
   cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # ── 0. Validate tag ──────────────────────────────────────────────────────────
   validate:
     name: Validate tag
     runs-on: ubuntu-latest
     outputs:
-      tag: ${{ steps.resolve.outputs.tag }}
-      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      matrix: ${{ steps.m.outputs.matrix }}
     steps:
-      - name: Resolve and validate tag
-        id: resolve
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ github.event.inputs.tag }}"
-          else
-            TAG="${{ github.ref_name }}"
-          fi
-          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "❌ Tag '${TAG}' does not match vX.Y.Z — aborting."
-            exit 1
-          fi
-          VERSION="${TAG#v}"
-          echo "tag=${TAG}"         >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
+      - uses: hustcer/setup-nu@v3
+        with:
+          version: "0.116.1"
+      - name: Validate tag
+        id: v
+        run: nu scripts/ci/validate_tag.nu "${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+      - name: Versions match the tag
+        run: nu scripts/ci/check_versions.nu "${{ steps.v.outputs.tag }}"
+      - name: Build matrix
+        id: m
+        run: nu scripts/project.nu matrix >> "$GITHUB_OUTPUT"
 
-  # ── 1. Quality gate (Linux) ───────────────────────────────────────────────────
-  test:
-    name: Test & lint
+  gate:
+    name: Quality gate
     needs: validate
     runs-on: ubuntu-latest
     steps:
@@ -60,415 +61,375 @@ jobs:
         with:
           components: rustfmt,clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Install Nushell
-        run: |
-          V=0.116.1
-          curl -fsSL --retry 5 --retry-all-errors -o /tmp/dl.tgz https://github.com/nushell/nushell/releases/download/$V/nu-$V-x86_64-unknown-linux-gnu.tar.gz && tar -xzf /tmp/dl.tgz -C /tmp
-          sudo install -m 0755 /tmp/nu-$V-x86_64-unknown-linux-gnu/nu /usr/local/bin/nu || { mkdir -p $HOME/.cargo/bin; install -m 0755 /tmp/nu-$V-x86_64-unknown-linux-gnu/nu $HOME/.cargo/bin/nu; }
-          nu --version
-      - name: Quality gate
-        run: nu scripts/ci/quality_gate.nu
+      - uses: hustcer/setup-nu@v3
+        with:
+          version: "0.116.1"
+      - name: Install system packages
+        run: nu scripts/ci/apt.nu
+      - run: nu scripts/ci/quality_gate.nu
 
-  # ── 2. Build matrix ───────────────────────────────────────────────────────────
-  # GitHub provides free hosted runners for all three platforms.
-  # No self-hosted machines required.
   build:
-    name: Build — ${{ matrix.name }}
-    needs: [validate, test]
+    name: Build ${{ matrix.target }}
+    needs: [validate, gate]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      # release_matrix in scripts/project.nu: the targets for its LINUX flavour.
+      matrix: ${{ fromJSON(needs.validate.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - uses: hustcer/setup-nu@v3
+        with:
+          version: "0.116.1"
+      - name: Install system packages
+        run: nu scripts/ci/apt.nu
+      # Static Linux binaries for both architectures from one runner: zig is the
+      # C cross-compiler for any bundled C code (sqlite, zstd, …).
+      - name: Install zig
+        if: matrix.zig
+        uses: mlugg/setup-zig@v2
+      - name: Install cargo-zigbuild
+        if: matrix.zig
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - name: Build (zig)
+        if: matrix.zig
+        run: nu scripts/ci/build_release.nu ${{ matrix.target }} --zig
+      - name: Build
+        if: ${{ !matrix.zig }}
+        run: nu scripts/ci/build_release.nu ${{ matrix.target }}
+      - name: Package
+        run: nu scripts/ci/package.nu ${{ matrix.target }} --out dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  # .deb, .rpm and AppImages, built on the OLDEST hosted runners: a binary needs
+  # at least the glibc it was linked against (22.04 = 2.35).
+  linux-packages:
+    name: Linux packages ${{ matrix.target }}
+    needs: [validate, gate]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Linux glibc builds run on the OLDEST hosted runner on purpose: a
-          # binary needs at least the glibc of the machine that linked it, so
-          # building on 22.04 (glibc 2.35) keeps it running on Debian 12+,
-          # Ubuntu 22.04+, Fedora, Arch, openSUSE, … The GUI `dlopen()`s
-          # X11/Wayland/GL, so the same binary serves X11 *and* Wayland.
-          - name: Linux x86_64
-            runner: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            suffix: ""
-            os: linux
-
-          - name: Linux aarch64
-            runner: ubuntu-22.04
-            target: aarch64-unknown-linux-gnu
-            suffix: ""
-            os: linux
-
-          # ── Linux x86_64, fully static (musl): CLI + TUI + web only ──────────
-          # Runs on ANY distro (Alpine, old CentOS, NixOS, containers…) with no
-          # glibc requirement. The GUI cannot be static (it dlopen()s the
-          # display server libraries), so it is skipped here.
-          - name: Linux x86_64 (static musl)
-            runner: ubuntu-22.04
-            target: x86_64-unknown-linux-musl
-            suffix: ""
-            os: linux
-            musl: true
-
-          # ── Windows x86_64 (GitHub hosted Windows runner) ─────────────────────
-          - name: Windows x86_64
-            runner: windows-latest
-            target: x86_64-pc-windows-msvc
-            suffix: ".exe"
-            os: windows
-
-          # ── macOS x86_64 (GitHub hosted macOS runner) ─────────────────────────
-          - name: macOS x86_64
-            runner: macos-latest
-            target: x86_64-apple-darwin
-            suffix: ""
-            os: macos
-
-          # ── macOS aarch64 / Apple Silicon (GitHub hosted macOS runner) ─────────
-          - name: macOS aarch64
-            runner: macos-latest
-            target: aarch64-apple-darwin
-            suffix: ""
-            os: macos
-
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
-
-      - name: Install packaging tools
-        if: matrix.os == 'linux'
-        run: |
-          sudo apt-get -o Acquire::Retries=5 update -qq
-          sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
-            gcc-aarch64-linux-gnu libc6-dev-arm64-cross dpkg-dev rpm alien fakeroot \
-            musl-tools
-
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
-
-      - name: Configure aarch64 cross-linker
-        if: matrix.target == 'aarch64-unknown-linux-gnu'
-        run: |
-          mkdir -p ~/.cargo
-          echo '[target.aarch64-unknown-linux-gnu]' >> ~/.cargo/config.toml
-          echo 'linker = "aarch64-linux-gnu-gcc"'   >> ~/.cargo/config.toml
-
-      - name: Build TUI
-        run: cargo build --release -p tokenburn-tui --target ${{ matrix.target }}
-
-      - name: Build CLI
-        run: cargo build --release -p tokenburn --target ${{ matrix.target }}
-
-      - name: Build GUI
-        if: ${{ !matrix.musl }}
-        run: cargo build --release -p tokenburn-gui --target ${{ matrix.target }}
-
-      - name: Build web
-        run: cargo build --release -p tokenburn-web --target ${{ matrix.target }}
-
-      # ── Web runtime bundle (live dashboard) ────────────────────────────────
-      # Built in the SAME job as the target binary: asset IDs depend on crate
-      # name + source path, not on the target, so this host-built bundle
-      # matches the cross-compiled binary. It ships next to the binary
-      # (archives, installers, packages) — without it tokenburn-web still
-      # works, in static mode.
-      - name: Install Topcoat CLI
-        run: cargo install topcoat-cli --version 0.10.0 --locked
-
-      - name: Bundle web runtime assets
-        shell: bash
-        run: bash scripts/ci/bundle_web.sh
-
-      # ── Linux: .deb, .rpm, AppImage ────────────────────────────────────────
-      - name: Install Nushell
-        if: matrix.os == 'linux'
-        run: |
-          V=0.116.1
-          curl -fsSL --retry 5 --retry-all-errors -o /tmp/dl.tgz https://github.com/nushell/nushell/releases/download/$V/nu-$V-x86_64-unknown-linux-gnu.tar.gz && tar -xzf /tmp/dl.tgz -C /tmp
-          sudo install -m 0755 /tmp/nu-$V-x86_64-unknown-linux-gnu/nu /usr/local/bin/nu || { mkdir -p $HOME/.cargo/bin; install -m 0755 /tmp/nu-$V-x86_64-unknown-linux-gnu/nu $HOME/.cargo/bin/nu; }
-          nu --version
-
-      - name: Build .deb and .rpm
-        if: matrix.os == 'linux' && !matrix.musl
-        run: nu scripts/ci/package_linux.nu ${{ needs.validate.outputs.version }} ${{ matrix.target }}
-
-      - name: Install appimagetool
-        if: matrix.os == 'linux' && matrix.target == 'x86_64-unknown-linux-gnu'
-        run: |
-          wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage \
-            -O /tmp/appimagetool
-          chmod +x /tmp/appimagetool
-          sudo cp /tmp/appimagetool /usr/local/bin/appimagetool
-
-      - name: Build AppImage
-        if: matrix.os == 'linux' && matrix.target == 'x86_64-unknown-linux-gnu'
-        run: bash scripts/ci/package_appimage.sh ${{ needs.validate.outputs.version }} ${{ matrix.target }}
-
-      # ── Windows: NSIS installer ──────────────────────────────────────────────
-      - name: Build NSIS installer
-        if: matrix.os == 'windows'
-        shell: bash
-        run: |
-          choco install nsis -y --no-progress
-          bash scripts/ci/package_windows.sh ${{ needs.validate.outputs.version }}
-
-      # ── Portable archive: .tar.gz (Linux/macOS) or .zip (Windows) ───────────
-      - name: Package portable archive
-        shell: bash
-        run: bash scripts/ci/package_archive.sh "${{ needs.validate.outputs.version }}" "${{ matrix.target }}" "${{ matrix.suffix }}"
-
-      # ── Stage raw binaries ───────────────────────────────────────────────────
-      - name: Stage binaries
-        shell: bash
-        run: |
-          mkdir -p dist
-          cp target/${{ matrix.target }}/release/tokenburn${{ matrix.suffix }} \
-             dist/tokenburn-cli-${{ matrix.target }}${{ matrix.suffix }} || true
-          cp target/${{ matrix.target }}/release/tokenburn-gui${{ matrix.suffix }} \
-             dist/tokenburn-gui-${{ matrix.target }}${{ matrix.suffix }} || true
-          cp target/${{ matrix.target }}/release/tokenburn-web${{ matrix.suffix }} \
-             dist/tokenburn-web-${{ matrix.target }}${{ matrix.suffix }} || true
-          cp target/${{ matrix.target }}/release/tokenburn-tui${{ matrix.suffix }} \
-             dist/tokenburn-tui-${{ matrix.target }}${{ matrix.suffix }} || true
-
-      # Upload release files only (not the deb-*/AppDir-* staging directories).
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v7
+          key: desktop-${{ matrix.target }}
+      - uses: hustcer/setup-nu@v3
         with:
-          name: artifacts-${{ matrix.target }}
+          version: "0.116.1"
+      - name: Install system packages
+        run: nu scripts/ci/apt.nu
+      - name: Install packaging tools
+        run: nu scripts/ci/package_desktop.nu tools linux
+      - name: Build
+        run: nu scripts/ci/build_release.nu ${{ matrix.target }}
+      - name: .deb, .rpm and AppImage
+        run: nu scripts/ci/package_desktop.nu linux ${{ needs.validate.outputs.version }} ${{ matrix.target }} --appimage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.target }}
           path: |
-            dist/*.tar.gz
-            dist/*.zip
-            dist/*.sha256
             dist/*.deb
             dist/*.rpm
             dist/*.AppImage
-            dist/*-setup.exe
-            dist/tokenburn-cli-*
-            dist/tokenburn-tui-*
-            dist/tokenburn-gui-*
-            dist/tokenburn-web-*
           if-no-files-found: error
-          retention-days: 1
 
-      # The macOS DMG job needs the web runtime bundle too.
-      - name: Upload web runtime assets
-        if: matrix.os == 'macos'
-        uses: actions/upload-artifact@v7
-        with:
-          name: web-assets-${{ matrix.target }}
-          path: dist/web-assets
-          if-no-files-found: error
-          retention-days: 1
-
-  # ── 3. macOS Universal DMG ────────────────────────────────────────────────────
-  # Merges the arm64 + x86_64 macOS binaries into a single universal DMG.
   macos-dmg:
-    name: macOS Universal DMG
-    needs: [validate, build]
+    name: macOS universal DMG
+    needs: [validate, gate]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
-
-      - name: Download arm64 artifacts
-        uses: actions/download-artifact@v8
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          name: artifacts-aarch64-apple-darwin
-          path: artifacts/arm64/
-
-      - name: Download x86_64 artifacts
-        uses: actions/download-artifact@v8
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - uses: hustcer/setup-nu@v3
         with:
-          name: artifacts-x86_64-apple-darwin
-          path: artifacts/x86_64/
-
-      - name: Download web runtime assets
-        uses: actions/download-artifact@v8
+          version: "0.116.1"
+      - name: Build arm64
+        run: nu scripts/ci/build_release.nu aarch64-apple-darwin
+      - name: Build x86_64
+        run: nu scripts/ci/build_release.nu x86_64-apple-darwin
+      - name: DMG
+        run: nu scripts/ci/package_desktop.nu macos ${{ needs.validate.outputs.version }}
+      - uses: actions/upload-artifact@v7
         with:
-          name: web-assets-aarch64-apple-darwin
-          path: dist/web-assets/
-
-      - name: Reconstruct target dirs
-        run: |
-          mkdir -p target/aarch64-apple-darwin/release
-          mkdir -p target/x86_64-apple-darwin/release
-          cp artifacts/arm64/tokenburn-web-aarch64-apple-darwin   target/aarch64-apple-darwin/release/tokenburn-web
-          cp artifacts/x86_64/tokenburn-web-x86_64-apple-darwin   target/x86_64-apple-darwin/release/tokenburn-web
-          cp artifacts/arm64/tokenburn-gui-aarch64-apple-darwin   target/aarch64-apple-darwin/release/tokenburn-gui
-          cp artifacts/arm64/tokenburn-cli-aarch64-apple-darwin   target/aarch64-apple-darwin/release/tokenburn
-          cp artifacts/arm64/tokenburn-tui-aarch64-apple-darwin   target/aarch64-apple-darwin/release/tokenburn-tui
-          cp artifacts/x86_64/tokenburn-gui-x86_64-apple-darwin   target/x86_64-apple-darwin/release/tokenburn-gui
-          cp artifacts/x86_64/tokenburn-cli-x86_64-apple-darwin   target/x86_64-apple-darwin/release/tokenburn
-          cp artifacts/x86_64/tokenburn-tui-x86_64-apple-darwin   target/x86_64-apple-darwin/release/tokenburn-tui
-          chmod +x target/*/release/tokenburn target/*/release/tokenburn-gui target/*/release/tokenburn-tui target/*/release/tokenburn-web
-
-      - name: Create universal binaries
-        run: bash scripts/ci/build_universal_macos.sh
-
-      - name: Install create-dmg
-        run: brew install create-dmg
-
-      - name: Build DMG
-        run: bash packaging/macos/create_dmg.sh ${{ needs.validate.outputs.version }}
-
-      - name: Upload DMG
-        uses: actions/upload-artifact@v7
-        with:
-          name: artifacts-macos-universal
+          name: desktop-macos
           path: dist/*.dmg
-          retention-days: 1
+          if-no-files-found: error
 
-  # ── 4. GitHub Release ─────────────────────────────────────────────────────────
-  release:
-    name: Create GitHub Release
-    needs: [validate, build, macos-dmg]
+  windows-installer:
+    name: Windows installer
+    needs: [validate, gate]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: hustcer/setup-nu@v3
+        with:
+          version: "0.116.1"
+      - name: Install NSIS
+        run: nu scripts/ci/package_desktop.nu tools windows
+      - name: Build
+        run: nu scripts/ci/build_release.nu x86_64-pc-windows-msvc
+      - name: Installer
+        run: nu scripts/ci/package_desktop.nu windows ${{ needs.validate.outputs.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-windows
+          path: dist/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    name: GitHub release
+    needs: [validate, build, linux-packages, macos-dmg, windows-installer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
           fetch-depth: 0
-
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install git-cliff
-        run: cargo install git-cliff --locked
-      - name: Install Nushell
-        run: |
-          V=0.116.1
-          curl -fsSL --retry 5 --retry-all-errors -o /tmp/dl.tgz https://github.com/nushell/nushell/releases/download/$V/nu-$V-x86_64-unknown-linux-gnu.tar.gz && tar -xzf /tmp/dl.tgz -C /tmp
-          sudo install -m 0755 /tmp/nu-$V-x86_64-unknown-linux-gnu/nu /usr/local/bin/nu || { mkdir -p $HOME/.cargo/bin; install -m 0755 /tmp/nu-$V-x86_64-unknown-linux-gnu/nu $HOME/.cargo/bin/nu; }
-          nu --version
-      - name: Generate release notes
-        run: nu scripts/ci/release_notes.nu ${{ needs.validate.outputs.tag }}
-
-      - name: Download all artifacts
-        uses: actions/download-artifact@v8
+      - uses: hustcer/setup-nu@v3
         with:
-          pattern: artifacts-*
-          path: artifacts/
+          version: "0.116.1"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: git-cliff
+      - name: Release notes
+        run: nu scripts/ci/release_notes.nu ${{ needs.validate.outputs.tag }}
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
           merge-multiple: true
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+      # Homebrew cask and formulae, the Scoop manifest and the tokenburn-bin
+      # PKGBUILD, hashed from the files above; the store jobs push them.
+      - name: Package-manager manifests
+        run: nu scripts/ci/stores.nu manifests ${{ needs.validate.outputs.version }} --dist dist --out manifests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: manifests
+          path: manifests
+          if-no-files-found: error
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.validate.outputs.tag }}
+          name: TokenBurn ${{ needs.validate.outputs.version }}
           body_path: RELEASE_NOTES.md
-          files: |
-            artifacts/*
-            LICENSE
-            README.md
-            CHANGELOG.md
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: dist/*
 
-  # ── 5. Publish to crates.io ───────────────────────────────────────────────────
-  publish:
-    name: Publish to crates.io
-    needs: [validate, release]
+  crates-io:
+    name: crates.io
+    needs: [validate, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: hustcer/setup-nu@v3
+        with:
+          version: "0.116.1"
+      - name: Install system packages
+        run: nu scripts/ci/apt.nu
+      # Every crate in scripts/project.nu, dependencies first.
+      - name: Publish crates (idempotent)
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
+        run: nu scripts/ci/publish_crate.nu
+
+  # Needs the TAP_GITHUB_TOKEN secret (fine-grained token, contents: write on
+  # sorinirimies/homebrew-tap and sorinirimies/scoop-bucket, shared with nuance);
+  # without it the push is skipped with a warning.
+  homebrew:
+    name: Homebrew tap
+    needs: [validate, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: hustcer/setup-nu@v3
+        with:
+          version: "0.116.1"
+      - uses: actions/download-artifact@v8
+        with:
+          name: manifests
+          path: manifests
+      - name: Push the cask and formulae
+        env:
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+        run: nu scripts/ci/push_manifest.nu sorinirimies/homebrew-tap manifests/homebrew ${{ needs.validate.outputs.version }}
+
+  scoop:
+    name: Scoop bucket
+    needs: [validate, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: hustcer/setup-nu@v3
+        with:
+          version: "0.116.1"
+      - uses: actions/download-artifact@v8
+        with:
+          name: manifests
+          path: manifests
+      - name: Push the manifest
+        env:
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+        run: nu scripts/ci/push_manifest.nu sorinirimies/scoop-bucket manifests/scoop ${{ needs.validate.outputs.version }}
+
+  # Needs the WINGET_TOKEN secret (classic token, public_repo) and a fork of
+  # microsoft/winget-pkgs; the first version is submitted by hand (komac new,
+  # see packaging/STORES.md), later ones by this job.
+  winget:
+    name: winget
+    needs: [validate, publish]
     runs-on: ubuntu-latest
     env:
-      HAS_TOKEN: ${{ secrets.CRATES_IO_TOKEN != '' }}
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
-      - name: Skip (no token)
-        if: env.HAS_TOKEN != 'true'
-        run: echo "⏭️  CRATES_IO_TOKEN not set — skipping."
-
-      - uses: actions/checkout@v7
-        if: env.HAS_TOKEN == 'true'
+      - name: Open the winget-pkgs pull request
+        if: env.WINGET_TOKEN != ''
+        uses: vedantmgoyal9/winget-releaser@v2
         with:
-          ref: ${{ needs.validate.outputs.tag }}
+          identifier: SorinIrimies.TokenBurn
+          installers-regex: '-setup\.exe$'
+          release-tag: ${{ needs.validate.outputs.tag }}
+          token: ${{ secrets.WINGET_TOKEN }}
 
-      - uses: dtolnay/rust-toolchain@stable
-        if: env.HAS_TOKEN == 'true'
-      - uses: Swatinem/rust-cache@v2
-        if: env.HAS_TOKEN == 'true'
-
-      - name: Publish tokenburn-core
-        if: env.HAS_TOKEN == 'true'
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
-        run: |
-          V="${{ needs.validate.outputs.version }}"
-          cargo info tokenburn-core@$V 2>/dev/null | grep -q "^tokenburn-core" \
-            && echo "⏭️  Already published." || {
-              cp README.md crates/tokenburn-core/README.md
-              cargo publish -p tokenburn-core --allow-dirty && sleep 30
-            }
-
-      - name: Publish tokenburn (CLI)
-        if: env.HAS_TOKEN == 'true'
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
-        run: |
-          V="${{ needs.validate.outputs.version }}"
-          cargo info tokenburn@$V 2>/dev/null | grep -q "^tokenburn" \
-            && echo "⏭️  Already published." || {
-              cp README.md crates/tokenburn-cli/README.md
-              cargo publish -p tokenburn --allow-dirty && sleep 20
-            }
-
-      - name: Publish tokenburn-gui
-        if: env.HAS_TOKEN == 'true'
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
-        run: |
-          V="${{ needs.validate.outputs.version }}"
-          cargo info tokenburn-gui@$V 2>/dev/null | grep -q "^tokenburn-gui" \
-            && echo "⏭️  Already published." || {
-              cp README.md crates/tokenburn-gui/README.md
-              cargo publish -p tokenburn-gui --allow-dirty && sleep 20
-            }
-
-      - name: Publish tokenburn-web
-        if: env.HAS_TOKEN == 'true'
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
-        run: |
-          V="${{ needs.validate.outputs.version }}"
-          cargo info tokenburn-web@$V 2>/dev/null | grep -q "^tokenburn-web" \
-            && echo "⏭️  Already published." || {
-              cp README.md crates/tokenburn-web/README.md
-              cargo publish -p tokenburn-web --allow-dirty && sleep 20
-            }
-
-      - name: Publish tokenburn-tui
-        if: env.HAS_TOKEN == 'true'
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
-        run: |
-          V="${{ needs.validate.outputs.version }}"
-          cargo info tokenburn-tui@$V 2>/dev/null | grep -q "^tokenburn-tui" \
-            && echo "⏭️  Already published." || {
-              cp README.md crates/tokenburn-tui/README.md
-              cargo publish -p tokenburn-tui --allow-dirty
-            }
-
-  # ── 6. Update AUR ─────────────────────────────────────────────────────────────
-  update-aur:
-    name: Update AUR
-    needs: [validate, release]
+  # Needs the AUR_USERNAME, AUR_EMAIL and AUR_SSH_PRIVATE_KEY secrets (the key of
+  # an AUR account); without them only the PKGBUILD attachment runs. tokenburn builds
+  # from source, tokenburn-bin unpacks the release's .deb files.
+  aur:
+    name: AUR
+    needs: [validate, publish]
     runs-on: ubuntu-latest
+    env:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.validate.outputs.tag }}
-
-      - name: Update PKGBUILD checksums
-        run: bash scripts/ci/update_aur.sh ${{ needs.validate.outputs.version }}
-
-      - name: Deploy to AUR
+      - uses: hustcer/setup-nu@v3
+        with:
+          version: "0.116.1"
+      - name: PKGBUILD for this version
+        run: nu scripts/ci/package_desktop.nu aur ${{ needs.validate.outputs.version }}
+      - uses: actions/download-artifact@v8
+        if: env.AUR_SSH_PRIVATE_KEY != ''
+        with:
+          name: manifests
+          path: manifests
+      # `makepkg -si` works without the AUR: the PKGBUILD rides along with the release.
+      - name: Attach the PKGBUILD to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload ${{ needs.validate.outputs.tag }} dist/aur/PKGBUILD --clobber
+      - name: Deploy tokenburn
+        if: env.AUR_SSH_PRIVATE_KEY != ''
         uses: KSXGitHub/github-actions-deploy-aur@v3
-        continue-on-error: true
         with:
           pkgname: tokenburn
-          pkgbuild: packaging/aur/tokenburn/PKGBUILD
+          pkgbuild: dist/aur/PKGBUILD
           commit_username: ${{ secrets.AUR_USERNAME }}
           commit_email: ${{ secrets.AUR_EMAIL }}
           ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          commit_message: "Update to v${{ needs.validate.outputs.version }}"
+          commit_message: Update to v${{ needs.validate.outputs.version }}
+      - name: Deploy tokenburn-bin
+        if: env.AUR_SSH_PRIVATE_KEY != ''
+        uses: KSXGitHub/github-actions-deploy-aur@v3
+        with:
+          pkgname: tokenburn-bin
+          pkgbuild: manifests/aur-bin/PKGBUILD
+          commit_username: ${{ secrets.AUR_USERNAME }}
+          commit_email: ${{ secrets.AUR_EMAIL }}
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: Update to v${{ needs.validate.outputs.version }}
+
+  # Needs the SNAPCRAFT_STORE_CREDENTIALS secret (`snapcraft export-login`); the
+  # names tokenburn and tokenburn-web are registered on snapcraft.io.
+  publish-snap:
+    name: Snap ${{ matrix.snap }}
+    needs: [validate, publish]
+    runs-on: ubuntu-latest
+    env:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+    strategy:
+      fail-fast: false
+      matrix:
+        snap: [tokenburn, tokenburn-web]
+    steps:
+      - uses: actions/checkout@v7
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: hustcer/setup-nu@v3
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        with:
+          version: "0.116.1"
+      - name: Snap project for this version
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        run: nu scripts/ci/snap_prepare.nu ${{ matrix.snap }} ${{ needs.validate.outputs.version }}
+      - name: Build the snap
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        id: build
+        uses: snapcore/action-build@v1
+      - name: Publish the snap
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        uses: snapcore/action-publish@v1
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          release: stable
+
+  # Needs the FLATHUB_TOKEN secret (push access to flathub/io.github.sorinirimies.TokenBurn).
+  update-flathub:
+    name: Flathub
+    needs: [validate, publish]
+    runs-on: ubuntu-latest
+    env:
+      FLATHUB_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        if: env.FLATHUB_TOKEN != ''
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+      - uses: hustcer/setup-nu@v3
+        if: env.FLATHUB_TOKEN != ''
+        with:
+          version: "0.116.1"
+      - name: Install flatpak-cargo-generator dependencies
+        if: env.FLATHUB_TOKEN != ''
+        run: pip install --quiet aiohttp toml tomlkit
+      - name: Push the update to Flathub
+        if: env.FLATHUB_TOKEN != ''
+        run: nu scripts/ci/update_flathub.nu ${{ needs.validate.outputs.version }}

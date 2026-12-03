@@ -1,0 +1,34 @@
+# CI copies this dir's snap/ to the repo root and sets the version (scripts/ci/snap_prepare.nu).
+# Classic confinement: TokenBurn reads the logs of AI tools in hidden folders (~/.pi, ~/.claude,
+# ~/.local/share/zed), which the strict `home` plug hides. Classic needs a one-time approval
+# request on forum.snapcraft.io (see packaging/STORES.md).
+name: tokenburn
+base: core24
+version: '0.0.0'
+summary: Token and cost usage of your AI coding tools, from local logs
+description: |
+  TokenBurn reads the local logs of pi, Claude Code, Zed, Codex and other AI coding tools and
+  shows tokens and cost by day, month, tool and model. Nothing leaves your machine.
+  This snap is the command line (`tokenburn`) and the terminal UI (`tokenburn.tui`).
+license: MIT
+grade: stable
+confinement: classic
+title: TokenBurn
+
+apps:
+  tokenburn:
+    command: bin/tokenburn
+  tui:
+    command: bin/tokenburn-tui
+
+parts:
+  tokenburn:
+    plugin: rust
+    source: .
+    rust-path: [crates/tokenburn-cli, crates/tokenburn-tui]
+    build-packages:
+      - pkg-config
+      - cmake
+      - make
+      - perl
+      - libssl-dev

@@ -1,7 +1,7 @@
 # VHS tape: narrow
 # A narrow terminal (~65 columns): the pie and the secondary columns make room, the currency stays in the header, and the hints shrink to the keys that matter.
 #
-# Runs on the throw-away data from fixture.sh with HOME and the config dir
+# Runs on the throw-away data from fixture.nu with HOME and the config dir
 # redirected into /tmp, so it never reads your real logs or settings.
 
 Output examples/vhs/generated/narrow.gif
@@ -14,10 +14,10 @@ Set PlaybackSpeed 1.0
 Set Theme "Catppuccin Mocha"
 
 Hide
-Type 'cargo build -p tokenburn-tui 2>/dev/null && bash examples/vhs/fixture.sh && echo DONE-$((6*7))'
+Type 'cargo build -p tokenburn-tui 2>/dev/null && nu examples/vhs/fixture.nu && echo DONE-$((6*7))'
 Enter
 Wait+Screen@300s /DONE-42/
-Type 'eval "$(examples/vhs/fixture.sh env)" && clear'
+Type 'eval "$(nu examples/vhs/fixture.nu env)" && clear'
 Enter
 Type "target/debug/tokenburn-tui --all --daily --theme 'Tokyo Night'"
 Enter

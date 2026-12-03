@@ -1,0 +1,43 @@
+# Flathub manifest for the TokenBurn GUI (Flathub only takes graphical apps; the
+# terminal UI and web UI come from the other channels).
+# tag/commit and cargo-sources.json are refreshed on each release by
+# scripts/ci/update_flathub.nu.
+app-id: io.github.sorinirimies.TokenBurn
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: tokenburn-gui
+
+# TokenBurn reads the logs of AI tools in hidden folders of the home folder (~/.pi, ~/.claude,
+# ~/.codex, ~/.local/share/zed, ...), so the whole home is granted, read-only: it never writes there.
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=home:ro
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/tokenburn/cargo
+
+modules:
+  - name: tokenburn
+    buildsystem: simple
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml --verbose
+      - cargo --offline build --release --verbose -p tokenburn-gui
+      - install -Dm755 target/release/tokenburn-gui -t /app/bin
+      - install -Dm644 packaging/linux/io.github.sorinirimies.TokenBurn.desktop -t /app/share/applications
+      - install -Dm644 packaging/linux/io.github.sorinirimies.TokenBurn.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 assets/icons/tokenburn.svg /app/share/icons/hicolor/scalable/apps/io.github.sorinirimies.TokenBurn.svg
+      - for n in 16 22 24 32 48 64 96 128 256 512; do install -Dm644 assets/icons/tokenburn-$n.png /app/share/icons/hicolor/${n}x${n}/apps/io.github.sorinirimies.TokenBurn.png; done
+    sources:
+      - type: git
+        url: https://github.com/sorinirimies/tokenburn.git
+        tag: v0.4.5
+        commit: 1dc898756e2997bf908c1e6313a8351d92a5b661
+      - cargo-sources.json

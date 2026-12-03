@@ -1,8 +1,10 @@
-# tokenburn workspace — task runner
-# Install just:      cargo install just
-# Install vhs:       brew install vhs  OR  go install github.com/charmbracelet/vhs@latest
-# Install git-cliff: cargo install git-cliff
-# Usage: just <task>
+# TokenBurn — task runner
+# Recipes run in Nushell; anything longer than a line lives in scripts/*.nu (tested).
+# Install: cargo install just nu git-cliff   — then `just install-tools`
+# Usage:   just <task>
+
+set shell := ["nu", "-c"]
+
 # ── Default ───────────────────────────────────────────────────────────────────
 
 default:
@@ -10,169 +12,342 @@ default:
 
 # ── Tool checks ───────────────────────────────────────────────────────────────
 
-_check-git-cliff:
-    @command -v git-cliff >/dev/null 2>&1 || { \
-        echo "❌ git-cliff not found. Install with: cargo install git-cliff"; exit 1; \
-    }
-
-# Check nu (nushell) is available
-_check-nu:
-    @command -v nu >/dev/null 2>&1 || { \
-        echo "❌ nu (nushell) not found. Install: https://www.nushell.sh"; exit 1; \
-    }
-
 _check-vhs:
-    @command -v vhs >/dev/null 2>&1 || { \
-        echo "❌ vhs not found."; \
-        echo "   macOS:      brew install vhs"; \
-        echo "   Any:        go install github.com/charmbracelet/vhs@latest"; \
-        exit 1; \
-    }
+    @if (which vhs | is-empty) { print -e "❌ vhs not found. macOS: brew install vhs; any: go install github.com/charmbracelet/vhs@latest"; exit 1 }
 
-# Install all recommended development tools
+_check-git-cliff:
+    @nu scripts/tools.nu check git-cliff
+
+# Install the development tools (git-cliff, cargo-audit/deny/fuzz/llvm-cov/outdated/machete)
 install-tools:
-    @echo "Installing development tools…"
-    @command -v git-cliff >/dev/null 2>&1 || cargo install git-cliff --locked
-    @command -v nu >/dev/null 2>&1 || cargo install nu --locked
-    @echo "✅ All tools installed!"
+    nu scripts/tools.nu install
 
 # ── Build ─────────────────────────────────────────────────────────────────────
-
-# Build the entire workspace (dev)
-build:
-    cargo build --workspace
-
-# Build only the core library (dev)
-build-core:
-    cargo build -p tokenburn-core
-
-# Build only the CLI crate (dev)
-build-cli:
-    cargo build -p tokenburn
-
-# Build only the web crate (dev)
-build-web:
-    cargo build -p tokenburn-web
-
-# Build only the GUI crate (dev)
-build-gui:
-    cargo build -p tokenburn-gui
-
-# Build only the TUI crate (dev)
-build-tui:
-    cargo build -p tokenburn-tui
-
-# Build release binaries for CLI, GUI, web and TUI
-build-release:
-    cargo build --release -p tokenburn
-    cargo build --release -p tokenburn-gui
-    cargo build --release -p tokenburn-web
-    cargo build --release -p tokenburn-tui
-
-# ── Run ───────────────────────────────────────────────────────────────────────
-
-# Run the clap CLI (pass args after `--`, e.g. `just run-cli --daily`)
-run-cli *args:
-    cargo run -p tokenburn -- {{ args }}
-
-# Check topcoat-cli is available
-_check-topcoat:
-    @command -v topcoat >/dev/null 2>&1 || { \
-        echo "❌ topcoat not found. Install: cargo install topcoat-cli"; exit 1; \
-    }
-
-# Bundle the Topcoat browser runtime next to the debug binary (needed for the live dashboard)
-bundle-web: _check-topcoat
-    topcoat asset bundle --package tokenburn-web --out target/debug/assets
-
-# Serve the live web dashboard (http://127.0.0.1:3000; override with PORT/HOST)
-run-web: bundle-web
-    cargo run -p tokenburn-web
-
-# Serve the web dashboard with automatic rebuilds (topcoat dev server)
-dev-web: _check-topcoat
-    cd crates/tokenburn-web && topcoat dev
-
-# Serve the static (no-runtime) web dashboard — works without topcoat-cli
-run-web-static:
-    cargo run -p tokenburn-web
-
-# Launch the Iced desktop GUI
-run-gui:
-    cargo run -p tokenburn-gui
-
-# Launch the Ratatui terminal UI
-run-tui:
-    cargo run -p tokenburn-tui
-
-# Alias: default run launches the CLI report
-run: run-cli
-
-# ── Test ──────────────────────────────────────────────────────────────────────
-
-# Run the full workspace test suite
-test:
-    cargo test --workspace --locked --all-features --all-targets
-
-# Test only the core library
-test-core:
-    cargo test -p tokenburn-core --all-features
-
-# Test only the CLI crate
-test-cli:
-    cargo test -p tokenburn --all-features
-
-# Test only the web crate
-test-web:
-    cargo test -p tokenburn-web --all-features
-
-# Test only the GUI crate
-test-gui:
-    cargo test -p tokenburn-gui --all-features
-
-# Test only the TUI crate
-test-tui:
-    cargo test -p tokenburn-tui --all-features
-
-# Run Nu script tests
-test-nu: _check-nu
-    nu scripts/tests/run_all.nu
-
-# Run both Rust and Nu tests
-test-all-nu: test test-nu
-    @echo "✅ All Rust and Nu tests passed!"
-
-# ── Code quality ──────────────────────────────────────────────────────────────
 
 # Check without building
 check:
     cargo check --workspace
 
-# Format all code
+# Build (dev)
+build:
+    cargo build --workspace
+
+# Release build of the shipped binaries (scripts/project.nu)
+build-release:
+    nu scripts/ci/build_release.nu
+
+# Install the shipped binaries from this checkout into ~/.cargo/bin
+install:
+    nu scripts/ci/build_release.nu install
+
+# ── Run ───────────────────────────────────────────────────────────────────────
+
+# Run the CLI report (e.g. just run --daily)
+run *args:
+    cargo run -q -p tokenburn -- {{ args }}
+
+# Alias of `run`
+run-cli *args:
+    cargo run -q -p tokenburn -- {{ args }}
+
+# ── Test & quality ────────────────────────────────────────────────────────────
+
+# Rust tests
+test:
+    cargo test --workspace --all-features
+
+# Nushell script tests
+test-nu:
+    nu scripts/tests/run_all.nu
+
 fmt:
     cargo fmt --all
 
-# Check formatting without modifying files
 fmt-check:
     cargo fmt --all -- --check
 
-# Run clippy across the workspace
+# Clippy, warnings are errors
 clippy:
-    cargo clippy --workspace --all-targets --all-features -- -D warnings -A deprecated
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-# Run all quality checks (format, clippy, test, nu) — must pass before a release.
+# Rust and Nu tests
+test-all-nu: test test-nu
+    @echo "✅ All Rust and Nu tests passed!"
 
-# Auto-formats first, then verifies no changes remain (catches unstaged format diffs).
-check-all: fmt clippy test test-nu
-    @echo "🔍 Verifying formatting is clean…"
-    cargo fmt --all -- --check
-    @echo "✅ All checks passed!"
+# Line coverage (needs cargo-llvm-cov); writes target/llvm-cov/html
+coverage:
+    cargo llvm-cov --workspace --html
+    @echo "→ target/llvm-cov/html/index.html"
 
-# Full pre-release quality gate — everything in check-all plus a release build.
-check-release: check-all build-release
-    @echo "✅ Release quality gate passed (fmt + clippy + test + nu + release build)!"
+# Docs for the workspace, warnings are errors (what docs.rs would reject)
+doc:
+    $env.RUSTDOCFLAGS = "-D warnings"; cargo doc --no-deps --workspace
 
-# ── VHS Demo GIFs ─────────────────────────────────────────────────────────────
+# Secrets anywhere in the git history (brew install gitleaks); CI runs it on every push.
+# A false positive goes in .gitleaksignore, by the fingerprint gitleaks prints.
+secrets:
+    gitleaks git --redact --no-banner .
+
+# Everything CI runs (fmt check, clippy, tests, versions, nu tests)
+check-all: fmt
+    nu scripts/ci/quality_gate.nu
+
+# Security: known vulnerabilities (cargo install cargo-audit)
+audit:
+    cargo audit
+
+# Security: licenses, advisories, bans, sources (cargo install cargo-deny)
+deny:
+    cargo deny check
+
+# Dependencies nothing uses (cargo install cargo-machete; the gate runs it too)
+unused-deps:
+    cargo machete
+
+# Fuzz one target (e.g. just fuzz parse 60); needs nightly + cargo-fuzz
+fuzz target secs="60":
+    cargo +nightly fuzz run {{ target }} -- -max_total_time={{ secs }}
+
+# Every fuzz target for a short while
+fuzz-all secs="30":
+    nu scripts/ci/fuzz_all.nu --secs {{ secs }}
+
+# List the fuzz targets
+fuzz-list:
+    cargo +nightly fuzz list
+
+# Security + fuzz locally, like the nightly workflows
+nightly-local: audit deny fuzz-all
+
+# ── Dependencies ──────────────────────────────────────────────────────────────
+
+# Update Cargo.lock and fuzz/Cargo.lock (semver-compatible only)
+update:
+    nu scripts/ci/deps_update.nu update
+
+# Show outdated dependencies (needs cargo-outdated)
+outdated:
+    cargo outdated --workspace
+
+# What the nightly workflow does: update, full gate, commit and push if green
+update-deps: update check-all
+    nu scripts/ci/deps_update.nu commit (git config user.name) (git config user.email)
+
+# ── Nightly workflows on demand ───────────────────────────────────────────────
+
+# Run a GitHub workflow now (deps-update | security | fuzz | ci), needs gh
+gh-run workflow="deps-update":
+    gh workflow run {{ workflow }}.yml
+    @echo "✅ Dispatched {{ workflow }} — gh run watch"
+
+# Run a Gitea workflow now (deps-update | security | fuzz); needs GITEA_URL + GITEA_TOKEN
+gitea-run workflow="deps-update":
+    nu scripts/gitea_run.nu {{ workflow }}
+
+# The nightly dependency update, now, on both hosts
+deps-update-now: (gh-run "deps-update")
+    -just gitea-run deps-update
+
+# Security audit workflow, now, on both hosts
+security-now: (gh-run "security")
+    -just gitea-run security
+
+# Fuzz workflow, now, on both hosts
+fuzz-now: (gh-run "fuzz")
+    -just gitea-run fuzz
+
+# ── Changelog ─────────────────────────────────────────────────────────────────
+
+# Regenerate CHANGELOG.md from all tags
+changelog: _check-git-cliff
+    git-cliff --output CHANGELOG.md
+
+# Preview the next release's changelog
+changelog-preview: _check-git-cliff
+    @git-cliff --unreleased
+
+# Prepend only the unreleased commits to CHANGELOG.md
+changelog-unreleased: _check-git-cliff
+    git-cliff --unreleased --prepend CHANGELOG.md
+
+# Show the latest release's entry
+changelog-latest: _check-git-cliff
+    @git-cliff --latest
+
+# ── Version & release ─────────────────────────────────────────────────────────
+
+# Current version (Cargo.toml)
+version:
+    @nu scripts/version.nu
+
+# Check Cargo.toml and EXTRA_MANIFESTS agree (and a tag, if given)
+check-versions tag="":
+    nu scripts/ci/check_versions.nu {{ tag }}
+
+# Validate that a version gives a valid vX.Y.Z tag
+validate-tag version:
+    nu scripts/ci/validate_tag.nu "v{{ version }}"
+
+# What would be released, without changing anything
+release-preview: _check-git-cliff
+    @print $"Current version: (nu scripts/version.nu)\n"
+    @git-cliff --unreleased
+    @nu scripts/project.nu
+
+# Everything in check-all plus a release build and the docs
+check-release: check-all build-release doc
+    @echo "✅ Release gate passed"
+
+# Dry-run the crates.io publish of every crate in scripts/project.nu
+publish-dry:
+    nu scripts/ci/publish_crate.nu --dry-run
+
+# Bump Cargo.toml (+ EXTRA_MANIFESTS) + Cargo.lock, regenerate the changelog, commit and tag
+bump version: _check-git-cliff check-all
+    nu scripts/bump_version.nu --yes --skip-checks {{ version }}
+
+# Bump and tag, push the commit, wait for GitHub CI (Linux, macOS, Windows) to pass on
+# it, then push the tag — starts the Release workflow. A red CI pushes no tag.
+release version: (bump version)
+    nu scripts/ci/release_after_ci.nu {{ version }}
+
+# After `release` stopped on red CI and the fix is committed: wait for CI on HEAD, then tag and push
+release-tag version:
+    nu scripts/ci/release_after_ci.nu tag {{ version }}
+
+# First release of the version already in Cargo.toml (no bump), pushed to GitHub
+release-initial: _check-git-cliff check-all
+    nu scripts/release_initial.nu
+    git push --follow-tags origin (git branch --show-current)
+
+# Bump, tag and push to every remote — starts the Release workflows on both hosts
+release-all version: (bump version)
+    nu scripts/ci/release_after_ci.nu {{ version }}
+    nu scripts/remotes.nu push
+
+# Bump, tag and push to Gitea only
+release-gitea-starscream version: (bump version)
+    git push --follow-tags gitea-starscream (git branch --show-current)
+
+# Bump, tag and push to Gitea only
+release-gitea-microlab version: (bump version)
+    git push --follow-tags gitea-microlab (git branch --show-current)
+
+# First release, pushed to every remote
+release-initial-all: _check-git-cliff check-all
+    nu scripts/release_initial.nu
+    nu scripts/remotes.nu push
+
+# Re-run the GitHub Release workflow for an existing tag (e.g. just release-retrigger 0.1.0)
+release-retrigger version:
+    gh workflow run release.yml --field tag=v{{ version }}
+
+# Package the release binaries locally (e.g. just package aarch64-apple-darwin)
+package target:
+    nu scripts/ci/build_release.nu {{ target }}
+    nu scripts/ci/package.nu {{ target }} --out dist
+
+# ── Git remotes (GitHub = origin, Gitea = gitea-starscream; no mirroring) ─────
+
+# Push the current branch + tags to every configured remote (continues on failure)
+push-all:
+    nu scripts/remotes.nu push
+
+# Show all configured remotes
+remotes:
+    @git remote -v
+
+# Push the current branch to GitHub
+push:
+    git push origin (git branch --show-current)
+
+# Push the current branch to Gitea Starscream
+push-gitea-starscream:
+    git push gitea-starscream (git branch --show-current)
+
+# Push the current branch to Gitea Microlab
+push-gitea-microlab:
+    git push gitea-microlab (git branch --show-current)
+
+# Push all tags to GitHub
+push-tags:
+    git push origin --tags
+
+# Push all tags to every remote (continues on failure)
+push-tags-all:
+    nu scripts/remotes.nu push-tags
+
+# Latest commit + tags to every remote, after the gate (no bump)
+push-release-all: check-all push-all
+
+# Force-push the current branch to every remote (no lease — be sure!)
+push-all-force:
+    nu scripts/remotes.nu push --force
+
+# Pull the current branch from GitHub
+pull:
+    git pull origin (git branch --show-current)
+
+# Pull the current branch from Gitea Starscream
+pull-gitea-starscream:
+    git pull gitea-starscream (git branch --show-current)
+
+# Pull the current branch from Gitea Microlab
+pull-gitea-microlab:
+    git pull gitea-microlab (git branch --show-current)
+
+# Pull the current branch from every remote (continues on failure)
+pull-all:
+    nu scripts/remotes.nu pull
+
+# Force-sync Gitea Starscream with this checkout (branch + tags) — the nightlies diverge
+sync-gitea-starscream:
+    git push gitea-starscream (git branch --show-current) --force
+    git push gitea-starscream --tags --force
+
+# Force-sync Gitea Microlab with this checkout (branch + tags) — the nightlies diverge
+sync-gitea-microlab:
+    git push gitea-microlab (git branch --show-current) --force
+    git push gitea-microlab --tags --force
+
+# Add the missing remotes
+setup-remotes:
+    nu scripts/remotes.nu setup
+
+# Remove build artifacts
+clean:
+    cargo clean
+    rm -rf dist
+
+# ── Project extras ─────────────────────────────────────────────────────────────
+
+# ── Apps ──────────────────────────────────────────────────────────────────────
+
+# Launch the terminal UI
+run-tui:
+    cargo run -p tokenburn-tui
+
+# Launch the Iced desktop GUI
+run-gui:
+    cargo run -p tokenburn-gui
+
+# Serve the live web dashboard (http://127.0.0.1:3000; Topcoat needs Rust 1.98+)
+run-web:
+    cargo run -p tokenburn-web
+
+# Serve the web dashboard with automatic rebuilds (topcoat dev server; cargo install topcoat-cli --version 0.10.0 --locked)
+dev-web:
+    cd crates/tokenburn-web && topcoat dev
+
+# Test one crate: just test-crate tokenburn-gui
+test-crate crate:
+    cargo test -p {{ crate }} --all-features
+
+# Check that runtime/topcoat.js is what the pinned Topcoat version bundles (needs topcoat-cli 0.10)
+check-runtime:
+    nu scripts/ci/check_runtime.nu
+
+# ── Demos (GIFs + screenshots) ────────────────────────────────────────────────
 
 VHS := "examples/vhs"
 VHS_GENERATED := "examples/vhs/generated"
@@ -182,39 +357,22 @@ vhs-all: vhs-tui screenshots
 
 # Record the terminal demos (TUI + CLI) with VHS, on the synthetic fixture data
 vhs-tui: _check-vhs
-    #!/usr/bin/env sh
-    set -e
-    mkdir -p {{ VHS_GENERATED }}
-    echo "╔════════════════════════════════════════════╗"
-    echo "║   Tapes (TUI + CLI, VHS)                  ║"
-    echo "╚════════════════════════════════════════════╝"
-    for tape in {{ VHS }}/*.tape; do
-        [ -f "$tape" ] || continue
-        echo "▶  $tape"
-        vhs "$tape" || echo "❌ Failed: $tape"
-    done
-    echo "✅ Demos done → {{ VHS_GENERATED }}/"
+    mkdir {{ VHS_GENERATED }}
+    for tape in (glob {{ VHS }}/*.tape) { print $"▶  ($tape)"; try { ^vhs $tape } catch { print $"❌ Failed: ($tape)" } }
+    @print "✅ Demos done → {{ VHS_GENERATED }}/"
 
 # Render a single tape by name (e.g. just vhs-tape filter)
 vhs-tape name: _check-vhs
-    #!/usr/bin/env sh
-    if [ -f "{{ VHS }}/{{ name }}.tape" ]; then
-        vhs "{{ VHS }}/{{ name }}.tape" && echo "✅ Done."
-    else
-        echo "❌ Tape not found: {{ name }}.tape"
-        just vhs-list
-        exit 1
-    fi
+    ^vhs {{ VHS }}/{{ name }}.tape
 
 # List all VHS tapes
 vhs-list:
-    @ls {{ VHS }}/*.tape | sed 's|.*/||; s|\.tape||' | sed 's/^/  /'
+    ls {{ VHS }}/*.tape | get name | each {|f| $f | path parse | get stem } | to text
 
 # GUI + web screenshots and GIFs (VHS can't record a window or a browser; GUI half is macOS-only)
-screenshots: _check-topcoat
+screenshots:
     cargo build -p tokenburn-gui -p tokenburn-web
-    topcoat asset bundle --package tokenburn-web --out target/debug/assets
-    bash examples/capture/all.sh
+    nu examples/capture/capture.nu all
 
 # Timing and memory of a refresh: just bench [month|all|today] [runs]
 bench window="all" runs="10":
@@ -227,425 +385,29 @@ soak rounds="100":
     cargo run --release -p tokenburn-tui --example soak -- {{ rounds }}
     cargo run --release -p tokenburn-gui --example soak -- {{ rounds }}
 
-# Line coverage (needs cargo-llvm-cov); writes target/llvm-cov/html
-coverage:
-    cargo llvm-cov --workspace --html
-    @echo "→ target/llvm-cov/html/index.html"
+# ── Release housekeeping ──────────────────────────────────────────────────────
+
+# What prune-releases would delete.
+prune-releases-preview *ARGS:
+    nu scripts/ci/prune_release_assets.nu --dry-run {{ ARGS }}
+
+# Delete the uploads of every release except the latest (notes and tags stay).
+prune-releases *ARGS:
+    nu scripts/ci/prune_release_assets.nu {{ ARGS }}
 
 # ── Packaging ─────────────────────────────────────────────────────────────────
-# Release artifacts are normally built by CI (GitHub / Gitea release workflows).
-# These recipes reproduce them locally. Every package recipe builds with an
-# explicit --target so the output lands in target/<triple>/release, exactly
-# where the packaging scripts look.
 
-LINUX_TARGET := "x86_64-unknown-linux-gnu"
-MUSL_TARGET := "x86_64-unknown-linux-musl"
-
-# Regenerate every icon asset (PNG set, .ico, .icns, window and Dock icon, web copy) from assets/icons/tokenburn.svg — needs resvg and magick
+# Regenerate every app icon (PNGs, .icns, .ico, window icon) from the master SVG in assets/icons (needs resvg, magick; iconutil for the .icns)
 icons:
     nu scripts/icons.nu --id tokenburn --gui-assets crates/tokenburn-gui/assets
 
-# Bundle the web runtime into dist/web-assets + target/release/assets (live mode for local release runs)
-bundle-web-release: _check-topcoat
-    bash scripts/ci/bundle_web.sh dist/web-assets
-    mkdir -p target/release && rm -rf target/release/assets && cp -R dist/web-assets target/release/assets
+# Linux .deb, .rpm and AppImages (needs dpkg-deb, alien, fakeroot)
+package-linux version:
+    nu scripts/ci/build_release.nu x86_64-unknown-linux-gnu
+    nu scripts/ci/package_desktop.nu linux {{ version }} x86_64-unknown-linux-gnu --appimage
 
-# Build all four apps for one target (GUI skipped for static musl targets)
-_build-target target:
-    cargo build --release --target {{ target }} -p tokenburn -p tokenburn-tui -p tokenburn-web
-    @if [ "{{ target }}" != "{{ MUSL_TARGET }}" ]; then cargo build --release --target {{ target }} -p tokenburn-gui; fi
-
-# Fully static Linux binaries (CLI + TUI + web) that run on any distro. Needs musl-tools.
-build-musl:
-    rustup target add {{ MUSL_TARGET }}
-    cargo build --release --target {{ MUSL_TARGET }} -p tokenburn -p tokenburn-tui -p tokenburn-web
-
-# Build a portable .tar.gz / .zip with every binary (e.g. just package-archive 0.1.0 x86_64-unknown-linux-gnu)
-package-archive version target suffix="": bundle-web-release (_build-target target)
-    bash scripts/ci/package_archive.sh {{ version }} {{ target }} {{ suffix }}
-
-# Build Linux .deb and .rpm packages (needs dpkg-deb + alien)
-package-linux version: bundle-web-release (_build-target LINUX_TARGET)
-    nu scripts/ci/package_linux.nu {{ version }} {{ LINUX_TARGET }}
-
-# Build Linux AppImages for the TUI and GUI (requires appimagetool in PATH)
-package-appimage version: (_build-target LINUX_TARGET)
-    bash scripts/ci/package_appimage.sh {{ version }} {{ LINUX_TARGET }}
-
-# Build the macOS DMG for this Mac's architecture (requires create-dmg for the styled window)
+# Universal macOS DMG (needs both Mac targets: rustup target add x86_64-apple-darwin)
 package-macos version:
-    #!/usr/bin/env sh
-    set -e
-    TARGET="$(rustc -vV | sed -n 's/host: //p')"
-    just bundle-web-release
-    cargo build --release --target "$TARGET" -p tokenburn -p tokenburn-tui -p tokenburn-gui -p tokenburn-web
-    bash packaging/macos/create_dmg.sh {{ version }}
-
-# Cross-compile Windows .exe files + a .zip (needs mingw-w64: pacman -S mingw-w64-gcc / brew install mingw-w64)
-package-windows version: bundle-web-release
-    rustup target add x86_64-pc-windows-gnu
-    cargo build --release -p tokenburn -p tokenburn-gui -p tokenburn-web -p tokenburn-tui --target x86_64-pc-windows-gnu
-    mkdir -p dist
-    cp target/x86_64-pc-windows-gnu/release/tokenburn.exe     dist/tokenburn-cli-x86_64-windows.exe
-    cp target/x86_64-pc-windows-gnu/release/tokenburn-gui.exe dist/tokenburn-gui-x86_64-windows.exe
-    cp target/x86_64-pc-windows-gnu/release/tokenburn-web.exe dist/tokenburn-web-x86_64-windows.exe
-    cp target/x86_64-pc-windows-gnu/release/tokenburn-tui.exe dist/tokenburn-tui-x86_64-windows.exe
-    bash scripts/ci/package_archive.sh {{ version }} x86_64-pc-windows-gnu .exe
-
-# Update AUR PKGBUILD to a new version
-update-aur version:
-    bash scripts/ci/update_aur.sh {{ version }}
-
-# Note: macOS DMG is built automatically by GitHub Actions (macos-latest runner)
-# Note: Windows NSIS installer is built by GitHub Actions (windows-latest runner)
-# Note: Linux aarch64 is cross-compiled by both GitHub Actions and Gitea CI
-# ── Documentation ─────────────────────────────────────────────────────────────
-
-# Generate and open docs for the CLI crate
-doc-cli:
-    cargo doc --no-deps -p tokenburn --open
-
-# Generate and open docs for the web crate
-doc-web:
-    cargo doc --no-deps -p tokenburn-web --open
-
-# Generate and open docs for the GUI crate
-doc-gui:
-    cargo doc --no-deps -p tokenburn-gui --open
-
-# Generate and open docs for the TUI crate
-doc-tui:
-    cargo doc --no-deps -p tokenburn-tui --open
-
-# Generate docs for the full workspace (no browser)
-doc:
-    cargo doc --no-deps --workspace
-
-# ── Changelog ─────────────────────────────────────────────────────────────────
-
-# Regenerate the full CHANGELOG.md from all tags
-changelog: _check-git-cliff
-    @echo "Generating full changelog…"
-    git-cliff --output CHANGELOG.md
-    @echo "✅ CHANGELOG.md updated."
-
-# Prepend only unreleased commits to CHANGELOG.md
-changelog-unreleased: _check-git-cliff
-    git-cliff --unreleased --prepend CHANGELOG.md
-    @echo "✅ Unreleased changes prepended."
-
-# Preview changelog for the next release without writing the file
-changelog-preview: _check-git-cliff
-    @git-cliff --unreleased
-
-# Show the latest tagged release entry (no file write)
-changelog-latest: _check-git-cliff
-    @git-cliff --latest
-
-# ── Version bump ─────────────────────────────────────────────────────────────
-
-# Validate that a version string will produce a valid vX.Y.Z tag.
-validate-tag version: _check-nu
-    @nu scripts/ci/validate_tag.nu "v{{ version }}" 2>&1 >/dev/null
-
-# Fail fast unless the requested version is valid and strictly newer than the current one.
-_check-version-changed version: _check-nu
-    @nu scripts/bump_version.nu --check {{ version }}
-
-# Bump the workspace version, regenerate Cargo.lock + CHANGELOG.md, commit and tag.
-
-# Order: validation (cheap) → quality gate (expensive) → ONLY THEN edit, commit and tag.
-# A red gate leaves the tree untouched; a failure after the edits is rolled back.
-bump version: (validate-tag version) (_check-version-changed version) check-release _check-git-cliff
-    nu scripts/bump_version.nu --yes --skip-checks {{ version }}
-
-# ── Publish (crates.io) ───────────────────────────────────────────────────────
-
-# Run the full pre-publish readiness check (fmt, clippy, tests, docs, dry-run)
-check-publish: _check-nu
-    nu scripts/check_publish.nu
-
-# Dry-run publish: core fully, the rest only packaged (they need core on crates.io first)
-publish-dry: check-all
-    @echo "Dry-run: tokenburn-core"
-    cargo publish --dry-run -p tokenburn-core
-    @for c in tokenburn tokenburn-gui tokenburn-web tokenburn-tui; do \
-        echo "Package check: $c"; \
-        cargo package --list --no-verify --allow-dirty -p $c > /dev/null || exit 1; \
-    done
-    @echo "✅ Dry run OK (dependents are verified for real once tokenburn-core is published)."
-
-# Publish all three in dependency order: core → gui → tui.
-publish: check-all publish-core publish-cli publish-gui publish-web publish-tui
-    @echo "✅ tokenburn-core, tokenburn, tokenburn-gui, tokenburn-web and tokenburn-tui published to crates.io!"
-
-# Publish tokenburn-core (required by gui and tui)
-publish-core:
-    @echo "📦 Publishing tokenburn-core…"
-    cargo publish -p tokenburn-core
-    @echo "⏳ Waiting 30 s for the index to propagate…"
-    sleep 30
-
-# Publish tokenburn (the clap CLI)
-publish-cli:
-    @echo "📦 Publishing tokenburn (CLI)…"
-    cargo publish -p tokenburn
-
-# Publish tokenburn-gui
-publish-gui:
-    @echo "📦 Publishing tokenburn-gui…"
-    cargo publish -p tokenburn-gui
-
-# Publish tokenburn-web
-publish-web:
-    @echo "📦 Publishing tokenburn-web…"
-    cargo publish -p tokenburn-web
-
-# Publish tokenburn-tui
-publish-tui:
-    @echo "📦 Publishing tokenburn-tui…"
-    cargo publish -p tokenburn-tui
-
-# Show what would be released without making any changes
-release-preview: _check-git-cliff
-    @echo "Current version: $(just version)"
-    @echo ""
-    @echo "Unreleased commits:"
-    @git-cliff --unreleased
-    @echo ""
-    @echo "Workspace version:"
-    @grep -A5 '^\[workspace\.package\]' Cargo.toml | grep '^version'
-    @echo ""
-    @echo "Published crates:  tokenburn (CLI)  •  tokenburn-gui (GUI)  •  tokenburn-web (web)  •  tokenburn-tui (TUI)"
-    @echo "Internal crate:    tokenburn-core   (publish = false)"
-
-# ── Housekeeping ──────────────────────────────────────────────────────────────
-
-# Remove build artifacts
-clean:
-    cargo clean
-
-# Update all dependencies (Cargo.lock only)
-update:
-    cargo update
-
-# Update dependencies, run the full quality gate, then commit and push if all green.
-update-deps:
-    @echo "⬆️  Updating dependencies…"
-    cargo update
-    @echo "🔍 Running quality gate…"
-    cargo fmt --all -- --check
-    cargo clippy --workspace --all-targets --all-features -- -D warnings -A deprecated
-    cargo test --workspace --locked --all-features --all-targets
-    @echo "✅ All checks passed — committing dependency updates…"
-    git add Cargo.lock
-    git diff --cached --quiet || git commit -m "chore: update dependencies"
-    git push origin "$(git branch --show-current)"
-    @echo "✅ Dependency updates pushed to GitHub."
-
-# Show outdated dependencies (requires cargo-outdated)
-outdated:
-    cargo outdated
-
-# Show the current workspace version
-version: _check-nu
-    @nu scripts/version.nu
-
-# Show all configured remotes
-remotes:
-    @git remote -v
-
-# ── Git remotes & pushing ────────────────────────────────────────────────────
-# tokenburn lives on GitHub (origin) and the Gitea Starscream instance. Every
-# *-all recipe loops over REMOTES and keeps going when one fails.
-
-REMOTES := "origin gitea-starscream"
-
-# Push the current branch to GitHub (origin)
-push:
-    git push origin "$(git branch --show-current)"
-
-# Push the current branch to Gitea Starscream
-push-gitea-starscream:
-    git push gitea-starscream "$(git branch --show-current)"
-
-# Push the current branch to every remote (continues on failure)
-push-all:
-    #!/usr/bin/env sh
-    failed=""; skipped=""
-    for r in {{ REMOTES }}; do
-        git remote get-url "$r" >/dev/null 2>&1 || { echo "↷ skipping $r (not configured here; add with: git remote add $r <url>)"; skipped="$skipped $r"; continue; }
-        git push "$r" "$(git branch --show-current)" || failed="$failed $r"
-    done
-    if [ -n "$skipped" ]; then echo "ℹ️  Skipped (not configured):$skipped"; fi
-    if [ -n "$failed" ]; then echo "⚠️  Failed to push to:$failed"; exit 1; fi
-    echo "✅ Pushed to: {{ REMOTES }}"
-
-# Force-push the current branch to every remote (leases are NOT used — be sure!)
-push-all-force:
-    #!/usr/bin/env sh
-    failed=""; skipped=""
-    for r in {{ REMOTES }}; do
-        git remote get-url "$r" >/dev/null 2>&1 || { echo "↷ skipping $r (not configured here; add with: git remote add $r <url>)"; skipped="$skipped $r"; continue; }
-        git push --force "$r" "$(git branch --show-current)" || failed="$failed $r"
-    done
-    if [ -n "$skipped" ]; then echo "ℹ️  Skipped (not configured):$skipped"; fi
-    if [ -n "$failed" ]; then echo "⚠️  Failed to force-push to:$failed"; exit 1; fi
-    echo "✅ Force-pushed to: {{ REMOTES }}"
-
-# Pull the current branch from GitHub (origin)
-pull:
-    git pull origin "$(git branch --show-current)"
-
-# Pull the current branch from Gitea Starscream
-pull-gitea-starscream:
-    git pull gitea-starscream "$(git branch --show-current)"
-
-# Pull the current branch from every remote (continues on failure)
-pull-all:
-    #!/usr/bin/env sh
-    failed=""; skipped=""
-    for r in {{ REMOTES }}; do
-        git remote get-url "$r" >/dev/null 2>&1 || { echo "↷ skipping $r (not configured here; add with: git remote add $r <url>)"; skipped="$skipped $r"; continue; }
-        git pull "$r" "$(git branch --show-current)" || failed="$failed $r"
-    done
-    if [ -n "$skipped" ]; then echo "ℹ️  Skipped (not configured):$skipped"; fi
-    if [ -n "$failed" ]; then echo "⚠️  Failed to pull from:$failed"; exit 1; fi
-    echo "✅ Pulled from: {{ REMOTES }}"
-
-# Push all tags to GitHub
-push-tags:
-    git push origin --tags
-
-# Push all tags to every remote (continues on failure)
-push-tags-all:
-    #!/usr/bin/env sh
-    failed=""; skipped=""
-    for r in {{ REMOTES }}; do
-        git remote get-url "$r" >/dev/null 2>&1 || { echo "↷ skipping $r (not configured here; add with: git remote add $r <url>)"; skipped="$skipped $r"; continue; }
-        git push "$r" --tags || failed="$failed $r"
-    done
-    if [ -n "$skipped" ]; then echo "ℹ️  Skipped (not configured):$skipped"; fi
-    if [ -n "$failed" ]; then echo "⚠️  Failed to push tags to:$failed"; exit 1; fi
-    echo "✅ Tags pushed to: {{ REMOTES }}"
-
-# Force-sync Gitea Starscream with GitHub (main + tags)
-sync-gitea-starscream:
-    git push gitea-starscream "$(git branch --show-current)" --force
-    git push gitea-starscream --tags --force
-    @echo "✅ Gitea Starscream force-synced."
-
-# Add the Gitea Starscream remote if it is missing
-setup-remotes:
-    #!/usr/bin/env sh
-    git remote get-url origin >/dev/null 2>&1 || git remote add origin git@github.com:sorinirimies/tokenburn.git
-    git remote get-url gitea-starscream >/dev/null 2>&1 || git remote add gitea-starscream gitea@192.168.1.44:sorin/tokenburn.git
-    git remote -v
-
-# Add a Gitea remote and optionally push — interactive (nu script)
-setup-gitea url: _check-nu
-    nu scripts/setup_gitea.nu {{ url }}
-
-# ── Release workflows ─────────────────────────────────────────────────────────
-# Pushing a vX.Y.Z tag starts the Release workflow on whichever host receives it
-# (GitHub: .github/workflows/release.yml, Gitea: .gitea/workflows/release.yml).
-
-# First release of the version already in Cargo.toml (0.1.0): gate, changelog, tag, push to GitHub only
-release-initial: check-release _check-git-cliff _check-nu (_release-initial "origin")
-
-# Same as release-initial, but pushes to every remote
-release-initial-all: check-release _check-git-cliff _check-nu (_release-initial REMOTES)
-
-[private]
-_release-initial remotes:
-    #!/usr/bin/env sh
-    remotes="{{ remotes }}"
-    set -e
-    version=$(nu scripts/version.nu)
-    tag="v$version"
-    nu scripts/ci/validate_tag.nu "$tag" >/dev/null
-    if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-        echo "❌ Tag $tag already exists. Use 'just release <new-version>' to bump."; exit 1
-    fi
-    if [ -n "$(git status --porcelain)" ]; then
-        echo "❌ Working tree is dirty — commit or stash first."; exit 1
-    fi
-    git-cliff --output CHANGELOG.md --tag "$tag"
-    git add CHANGELOG.md
-    git diff --cached --quiet || git commit -m "chore: release $tag"
-    git tag -a "$tag" -m "Release $tag"
-    echo "🏷️  Tagged $tag — pushing to: $remotes"
-    failed=""; skipped=""
-    for r in $remotes; do
-        git remote get-url "$r" >/dev/null 2>&1 || { echo "↷ skipping $r (not configured here; add with: git remote add $r <url>)"; skipped="$skipped $r"; continue; }
-        git push "$r" "$(git branch --show-current)" || failed="$failed $r"
-        git push "$r" "$tag" || failed="$failed $r"
-    done
-    if [ -n "$skipped" ]; then echo "ℹ️  Skipped (not configured):$skipped"; fi
-    if [ -n "$failed" ]; then echo "⚠️  Release $tag failed to push to:$failed"; exit 1; fi
-    echo "✅ Release $tag pushed to: $remotes — Release workflows will start."
-
-# Bump, commit, tag, then push to GitHub only — triggers the GitHub Release workflow.
-release version: (bump version)
-    git push --follow-tags origin "$(git branch --show-current)"
-    @echo "✅ Release v{{ version }} pushed to GitHub."
-
-# Bump, commit, tag, then push to every remote — triggers the Release workflows.
-release-all version: (bump version)
-    #!/usr/bin/env sh
-    failed=""; skipped=""
-    for r in {{ REMOTES }}; do
-        git remote get-url "$r" >/dev/null 2>&1 || { echo "↷ skipping $r (not configured here; add with: git remote add $r <url>)"; skipped="$skipped $r"; continue; }
-        git push --follow-tags "$r" "$(git branch --show-current)" || failed="$failed $r"
-    done
-    if [ -n "$skipped" ]; then echo "ℹ️  Skipped (not configured):$skipped"; fi
-    if [ -n "$failed" ]; then echo "⚠️  Release v{{ version }} failed to push to:$failed"; exit 1; fi
-    echo "✅ Release v{{ version }} pushed to: {{ REMOTES }}"
-
-# Bump, commit, tag, then push to Gitea Starscream only.
-release-gitea-starscream version: (bump version)
-    git push --follow-tags gitea-starscream "$(git branch --show-current)"
-    @echo "✅ Release v{{ version }} pushed to Gitea Starscream."
-
-# Push the latest commit and all tags to GitHub only (no bump, no gate beyond check-all).
-push-release: check-all
-    git push --follow-tags origin "$(git branch --show-current)"
-    @echo "✅ Latest commit + tags pushed to GitHub."
-
-# Push the latest commit and all tags to every remote (no bump, continues on failure).
-push-release-all: check-all
-    #!/usr/bin/env sh
-    failed=""; skipped=""
-    for r in {{ REMOTES }}; do
-        git remote get-url "$r" >/dev/null 2>&1 || { echo "↷ skipping $r (not configured here; add with: git remote add $r <url>)"; skipped="$skipped $r"; continue; }
-        git push --follow-tags "$r" "$(git branch --show-current)" || failed="$failed $r"
-    done
-    if [ -n "$skipped" ]; then echo "ℹ️  Skipped (not configured):$skipped"; fi
-    if [ -n "$failed" ]; then echo "⚠️  Failed to push to:$failed"; exit 1; fi
-    echo "✅ Latest commit + tags pushed to: {{ REMOTES }}"
-
-# Manually re-trigger the GitHub Release workflow for an existing tag via the gh CLI.
-release-retrigger version:
-    @command -v gh >/dev/null 2>&1 || { \
-        echo "❌ GitHub CLI (gh) not found. Install from https://cli.github.com"; exit 1; \
-    }
-    @echo "Manually dispatching Release workflow for tag v{{ version }}…"
-    gh workflow run release.yml --field tag=v{{ version }}
-    @echo "✅ Dispatched — check progress at: https://github.com/$(gh repo view --json nameWithOwner -q .nameWithOwner)/actions"
-
-# Run the nightly dependency update workflow on GitHub on demand.
-deps-update-now:
-    gh workflow run deps-update.yml
-
-# Secrets anywhere in the git history (brew install gitleaks); CI runs it on every push.
-# A false positive goes in .gitleaksignore, by the fingerprint gitleaks prints.
-secrets:
-    gitleaks git --redact --no-banner .
-
-# Security: dependency vulnerability scan (needs `cargo install cargo-audit`)
-audit:
-    cargo audit
-
-# Security: licenses, advisories, bans, sources (needs `cargo install cargo-deny`)
-deny:
-    cargo deny check
+    nu scripts/ci/build_release.nu aarch64-apple-darwin
+    nu scripts/ci/build_release.nu x86_64-apple-darwin
+    nu scripts/ci/package_desktop.nu macos {{ version }}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=TokenBurn
+Comment=Token and cost usage of your AI coding tools
+Exec=tokenburn-gui
+Icon=io.github.sorinirimies.TokenBurn
+Terminal=false
+Type=Application
+Categories=Development;Utility;
+Keywords=ai;tokens;cost;usage;claude;codex;pi;zed;
+StartupWMClass=io.github.sorinirimies.TokenBurn
+StartupNotify=true

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.sorinirimies.TokenBurn</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>TokenBurn</name>
+  <summary>Token and cost usage of your AI coding tools</summary>
+  <description>
+    <p>TokenBurn reads the session logs that pi, Zed, Claude Code, Codex, Copilot CLI, Gemini CLI, OpenCode and Amp already keep on disk and shows how many tokens you burned and what it cost, per month, day or hour, per tool and per project. Everything stays local: there are no network calls.</p>
+    <ul>
+      <li>Interactive charts: click a bar or a slice to drill down</li>
+      <li>Twelve tools understood, filtered by tool, project and time window</li>
+      <li>More than 40 colour themes, light and dark</li>
+      <li>The same numbers as a terminal UI, a web dashboard and a command line</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.sorinirimies.TokenBurn.desktop</launchable>
+  <url type="homepage">https://github.com/sorinirimies/tokenburn</url>
+  <url type="bugtracker">https://github.com/sorinirimies/tokenburn/issues</url>
+  <url type="vcs-browser">https://github.com/sorinirimies/tokenburn</url>
+  <developer id="io.github.sorinirimies"><name>Sorin Irimies</name></developer>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/sorinirimies/tokenburn/v0.4.5/examples/vhs/generated/gui-wide.png</image>
+      <caption>Tokens and cost by day, tool and project</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/sorinirimies/tokenburn/v0.4.5/examples/vhs/generated/web-wide.png</image>
+      <caption>The same report as a web dashboard</caption>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <categories>
+    <category>Development</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>ai</keyword>
+    <keyword>tokens</keyword>
+    <keyword>cost</keyword>
+    <keyword>usage</keyword>
+  </keywords>
+  <provides><binary>tokenburn-gui</binary></provides>
+  <supports><control>keyboard</control><control>pointing</control></supports>
+  <releases>
+    <release version="0.4.5" date="2026-12-01"/>
+  </releases>
+</component>

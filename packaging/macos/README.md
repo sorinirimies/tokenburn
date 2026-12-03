@@ -3,16 +3,16 @@
 ## DMG Creation
 
 The `create_dmg.sh` script creates a macOS disk image (`.dmg`) containing:
-- `TokenBurn.app` — the desktop GUI (`tokenburn-gui`) as a proper macOS application bundle
-- `Command Line Tools/` — `tokenburn`, `tokenburn-tui`, `tokenburn-web` (+ `assets/` for the live dashboard)
+- `TokenBurn.app` — the desktop GUI as a proper macOS application bundle
+- `tokenburn` — the terminal binary (for manual install to `/usr/local/bin`)
 
 ### Building locally
 
 1. Install create-dmg: `brew install create-dmg`
 2. Build for both architectures:
    ```bash
-   cargo build --release -p tokenburn -p tokenburn-gui -p tokenburn-web -p tokenburn-tui --target aarch64-apple-darwin
-   cargo build --release -p tokenburn -p tokenburn-gui -p tokenburn-web -p tokenburn-tui --target x86_64-apple-darwin
+   cargo build --release -p tokenburn-gui -p tokenburn --target aarch64-apple-darwin
+   cargo build --release -p tokenburn-gui -p tokenburn --target x86_64-apple-darwin
    ```
 3. Create universal binaries:
    ```bash
@@ -20,7 +20,7 @@ The `create_dmg.sh` script creates a macOS disk image (`.dmg`) containing:
    ```
 4. Create the DMG:
    ```bash
-   ./packaging/macos/create_dmg.sh 0.7.7
+   ./packaging/macos/create_dmg.sh 0.4.0
    ```
 
 ## Code Signing (optional)

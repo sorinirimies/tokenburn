@@ -1,0 +1,31 @@
+# CI copies this dir's snap/ to the repo root and sets the version (scripts/ci/snap_prepare.nu).
+# Classic confinement for the same reason as the tokenburn snap.
+name: tokenburn-web
+base: core24
+version: '0.0.0'
+summary: Local web dashboard of TokenBurn, the AI token and cost tracker
+description: |
+  The TokenBurn web dashboard: tokens and cost of your AI coding tools, read from local logs
+  and served on http://127.0.0.1:3000, with live updates. Nothing leaves your machine.
+license: MIT
+grade: stable
+confinement: classic
+title: TokenBurn web
+
+apps:
+  tokenburn-web:
+    command: bin/tokenburn-web
+
+parts:
+  tokenburn-web:
+    plugin: rust
+    source: .
+    # Topcoat needs Rust 1.98+, newer than the distro's: the plugin installs it with rustup.
+    rust-channel: stable
+    rust-path: [crates/tokenburn-web]
+    build-packages:
+      - pkg-config
+      - cmake
+      - make
+      - perl
+      - libssl-dev

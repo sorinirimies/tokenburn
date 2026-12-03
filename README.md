@@ -120,7 +120,7 @@ tokenburn --json           # machine-readable (always US dollars)
 |---|---|
 | TUI | every 5 s (5–300 s, or off, in the `o` popup) |
 | GUI | every 10 s |
-| Web | every 5 s over a WebSocket (every 10 s without the live runtime) |
+| Web | every 5 s over a WebSocket (every 10 s in the static fallback) |
 
 ![Auto-update: a new turn is logged and the numbers change by themselves](examples/vhs/generated/live-refresh.gif)
 
@@ -214,28 +214,52 @@ TokenBurn never goes online, so the exchange rates are **fixed estimates** (mark
 
 ## Install
 
-### Prebuilt (GitHub releases)
+| Where | Command |
+|---|---|
+| macOS (Homebrew) | `brew tap sorinirimies/tap`, then `brew install --cask sorinirimies/tap/tokenburn` (the app) and `brew install --formula sorinirimies/tap/tokenburn sorinirimies/tap/tokenburn-tui sorinirimies/tap/tokenburn-web` (command line, terminal UI, web) |
+| Linux (Homebrew) | the same, without the cask |
+| Windows (winget) | `winget install SorinIrimies.TokenBurn` |
+| Windows (Scoop) | `scoop bucket add sorinirimies https://github.com/sorinirimies/scoop-bucket`, then `scoop install sorinirimies/tokenburn` |
+| Debian 12+, Ubuntu 22.04+, Pop!_OS, Mint (apt) | add the repository once ([below](#apt-repository)); updates then come with the system |
+| Fedora, openSUSE | the `.rpm` from the [Releases page](https://github.com/sorinirimies/tokenburn/releases/latest) |
+| Arch (AUR) | `paru -S tokenburn-bin` (prebuilt) or `paru -S tokenburn` (built from source) |
+| Linux (Snap) | `sudo snap install tokenburn --classic` (command line + terminal UI), `tokenburn-web --classic` (web dashboard) |
+| Linux (Flatpak) | `flatpak install flathub io.github.sorinirimies.TokenBurn` (the desktop app) |
+| Nix | `nix run github:sorinirimies/tokenburn` (also `#tokenburn-tui`, `#tokenburn-gui`, `#tokenburn-web`) |
+| Any Linux | the AppImage or `.tar.gz` from the Releases page |
+| Windows, macOS | the installer / DMG from the Releases page |
+| Anywhere with Rust | `cargo install tokenburn` (CLI), `tokenburn-tui`, `tokenburn-gui`, `tokenburn-web` (Rust 1.98+) |
 
-| Platform | Artifacts |
-|----------|-----------|
-| macOS | `tokenburn-<v>-macos.dmg` — `TokenBurn.app` + `Command Line Tools/` (CLI, TUI, web) |
-| Windows | `tokenburn-<v>-windows-x86_64-setup.exe` (installer, optional PATH entry) or the `.zip` |
-| Linux | `.deb` / `.rpm` per app, `tokenburn-{tui,gui}-<v>-<arch>.AppImage`, portable `.tar.gz` (glibc x86_64 / aarch64, static musl x86_64) |
+Every package manager installs the same four programs: **`tokenburn`** (command line),
+**`tokenburn-tui`** (terminal UI), **`tokenburn-gui`** (desktop app) and **`tokenburn-web`** (local
+web dashboard, live out of the box: its browser runtime is built in). Channels go live as each store
+account is set up ([`packaging/STORES.md`](packaging/STORES.md)); crates.io and the Releases page always work.
 
-Every portable archive holds all binaries for that target, the web runtime in `assets/` (so `tokenburn-web` runs live), the README and licence, plus a `.sha256`.
-
-macOS: the app is ad-hoc signed, not notarised — right-click → Open the first time, or `xattr -dr com.apple.quarantine TokenBurn.app`.
-
-### From crates.io
+<a id="apt-repository"></a>
+**apt repository** (amd64 and arm64, signed):
 
 ```sh
-cargo install tokenburn        # CLI
-cargo install tokenburn-tui    # terminal UI
-cargo install tokenburn-gui    # desktop GUI
-cargo install tokenburn-web    # web dashboard (static mode; see "Live mode" below)
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://sorinirimies.github.io/tokenburn/tokenburn.gpg | sudo tee /etc/apt/keyrings/tokenburn.gpg > /dev/null
+curl -fsSL https://sorinirimies.github.io/tokenburn/tokenburn.sources | sudo tee /etc/apt/sources.list.d/tokenburn.sources > /dev/null
+sudo apt update
+sudo apt install tokenburn tokenburn-tui tokenburn-gui tokenburn-web
 ```
 
-No `python3` or `zstd` binary needed — sqlite and zstd are bundled.
+**Arch without the AUR:** every release attaches a `PKGBUILD` (`curl -fsSLO https://github.com/sorinirimies/tokenburn/releases/latest/download/PKGBUILD && makepkg -si`).
+
+**Notes.** The macOS app is ad-hoc signed, not notarised: if macOS refuses to open it, right-click → Open
+once, or run `xattr -dr com.apple.quarantine /Applications/TokenBurn.app`.
+
+**Why `--classic` for the snaps.** TokenBurn reads the logs of your AI tools, which live in hidden
+folders of your home (`~/.pi`, `~/.claude`, `~/.codex`, `~/.local/share/zed`). A normal (strict) snap runs
+in a sandbox that hides exactly those folders from the app, so it would find nothing. *Classic* runs it like
+any other installed program, and Snap asks you to type `--classic` to confirm. TokenBurn only reads those
+files, makes no network calls, and the apt repository gives the same app on Ubuntu without the flag.
+The Flatpak gets read-only access to your home folder for the same reason.
+
+**From source:** `git clone https://github.com/sorinirimies/tokenburn && cd tokenburn && cargo build --workspace --release`.
+No `python3` or `zstd` binary is needed: sqlite and zstd are bundled.
 
 ## Using it
 
@@ -274,7 +298,7 @@ tokenburn-web --port 8080 --no-open # flags: --host, --port (or HOST / PORT), --
 
 It binds to `127.0.0.1`. `--host 0.0.0.0` exposes it on the network — there is no authentication, and token/cost data is private, so only do that deliberately.
 
-**Live mode** needs Topcoat's browser runtime. Release archives, the DMG, the Windows installer and the `.deb`/`.rpm` include it. When building yourself, `just run-web` bundles it (needs `cargo install topcoat-cli`), or run `topcoat asset bundle` and point `TOKENBURN_WEB_ASSETS` at the result. Without it, `tokenburn-web` still works and serves a static dashboard (form filters, links instead of clicks, reload every 10 s) — which is what `cargo install tokenburn-web` gives you. Search order: `$TOKENBURN_WEB_ASSETS`, `<exe dir>/assets`, `<exe dir>/../share/tokenburn-web/assets`, `/usr/share/…`, `/usr/local/share/…`.
+**Live mode** is always on: Topcoat's browser runtime (a 48 KB script) is built into the binary and unpacked to your cache folder on first start, so `cargo install tokenburn-web`, a copied `.exe` and every package run live with nothing next to them. `$TOKENBURN_WEB_ASSETS` can point at a `topcoat asset bundle` directory instead. If the cache folder is not writable, `tokenburn-web` falls back to a static dashboard (form filters, links instead of clicks, reload every 10 s).
 
 ## Development
 
@@ -303,7 +327,7 @@ tokenburn-web ────┘
 
 ### Demo recordings
 
-The GIFs above live in [`examples/vhs/generated/`](examples/vhs/generated) and are stored with **Git LFS** (`git lfs install` once). They are generated from synthetic data (`examples/vhs/fixture.sh`), never from real logs:
+The GIFs above live in [`examples/vhs/generated/`](examples/vhs/generated) and are stored with **Git LFS** (`git lfs install` once). They are generated from synthetic data (`examples/vhs/fixture.nu`), never from real logs:
 
 ```sh
 just vhs-tui         # TUI + CLI tapes (examples/vhs/*.tape) — needs vhs, ttyd, ffmpeg

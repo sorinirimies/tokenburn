@@ -139,7 +139,7 @@ const ICON_SIZE: u32 = tokenburn_gui::brand::ICON_SIZE;
 ///
 /// On Linux the `application_id` becomes the Wayland `app_id` and the X11
 /// `WM_CLASS`. It must match the basename of the installed `.desktop` file
-/// (`tokenburn-gui.desktop`) so compositors/panels show the right icon and
+/// (`io.github.sorinirimies.TokenBurn.desktop`) so compositors/panels show the right icon and
 /// group windows correctly on both Wayland and X11.
 fn window_settings() -> iced::window::Settings {
     iced::window::Settings {
@@ -150,7 +150,7 @@ fn window_settings() -> iced::window::Settings {
         icon: iced::window::icon::from_rgba(ICON_RGBA.to_vec(), ICON_SIZE, ICON_SIZE).ok(),
         #[cfg(target_os = "linux")]
         platform_specific: iced::window::settings::PlatformSpecific {
-            application_id: "tokenburn-gui".to_string(),
+            application_id: tokenburn_gui::brand::APP_ID.to_string(),
             ..Default::default()
         },
         ..Default::default()

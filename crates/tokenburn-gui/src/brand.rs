@@ -3,6 +3,10 @@
 /// Side of the embedded icon, in pixels.
 pub const ICON_SIZE: u32 = 128;
 
+/// The reverse-DNS application id: the Wayland `app_id`, the X11 `WM_CLASS` and the basename of
+/// the installed `.desktop` file and icon, so panels show the right icon and group windows.
+pub const APP_ID: &str = "io.github.sorinirimies.TokenBurn";
+
 /// The icon as raw RGBA, written by `just icons` from assets/icons/tokenburn.svg, so
 /// no image decoder is needed for it.
 pub const ICON_RGBA: &[u8] = include_bytes!("../assets/tokenburn-128.rgba");

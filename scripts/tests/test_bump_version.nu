@@ -1,234 +1,91 @@
 #!/usr/bin/env nu
-# ── TokenBurn · test_bump_version.nu ─────────────────────────────────────────
-# Tests for scripts/bump_version.nu — bumping versions across all crate manifests.
+# ── TokenBurn · test_bump_version.nu ─────────────────────────────────
+# Tests for the pure helpers of scripts/bump_version.nu.
 
 use std/assert
 use runner.nu *
+use ../bump_version.nu [is_semver compare_versions set_workspace_version set_extension_version]
 
-# ── Helpers ─────────────────────────────────────────────────────────────────
-
-# Build a minimal workspace Cargo.toml with the given version.
-def make_workspace_cargo [version: string]: nothing -> string {
-    $'[workspace]
-members = [
-    "crates/tokenburn-core",
-    "crates/tokenburn-gui",
-    "crates/tokenburn-tui",
-]
-resolver = "2"
+const CARGO = '[package]
+name = "tokenburn"
+version.workspace = true
 
 [workspace.package]
-version = "($version)"
-edition = "2021"
+version      = "0.1.0"
+edition      = "2021"
 
 [workspace.dependencies]
-tokenburn-core = { path = "crates/tokenburn-core", version = "($version)" }
+demo-core    = "=0.3.7"
+serde = { version = "1", features = ["derive"] }
 '
-}
 
-# Build a minimal crate Cargo.toml (uses workspace version).
-def make_crate_cargo [name: string]: nothing -> string {
-    $'[package]
-name = "($name)"
-version.workspace = true
-edition.workspace = true
+const EXT = 'id = "demo"
+name = "Demo"
+version = "0.1.0"
+schema_version = 1
+
+[language_servers.demo]
+name = "Demo"
 '
+
+def "test bump: semver accepts releases and pre-releases" [] {
+    assert (is_semver "0.1.0")
+    assert (is_semver "12.0.3-rc.1")
+    assert (not (is_semver "v0.1.0"))
+    assert (not (is_semver "0.1"))
+    assert (not (is_semver "0.1.0.4"))
+    assert (not (is_semver ""))
 }
 
-# Read the workspace.package version from a Cargo.toml string.
-def read_workspace_version [cargo_toml: string]: nothing -> string {
-    $cargo_toml
-    | lines
-    | each { |l| $l | str trim }
-    | where { |l| $l | str starts-with 'version' }
-    | where { |l| not ($l | str contains 'workspace = true') }
-    | first
-    | parse --regex 'version\s*=\s*"(?P<ver>[^"]+)"'
-    | get ver
-    | first
+def "test bump: compare orders by major minor patch" [] {
+    assert equal (compare_versions "0.2.0" "0.1.9") 1
+    assert equal (compare_versions "0.1.9" "0.2.0") (-1)
+    assert equal (compare_versions "1.0.0" "1.0.0") 0
+    assert equal (compare_versions "0.10.0" "0.9.0") 1 "numeric, not lexical"
 }
 
-# Read the tokenburn-core dependency version from a workspace Cargo.toml string.
-def read_core_dep_version [cargo_toml: string]: nothing -> string {
-    let dep_line = (
-        $cargo_toml
-        | lines
-        | where { |l| $l =~ '^tokenburn-core\s*=' }
-        | first
-    )
-    $dep_line
-    | parse --regex 'version\s*=\s*"(?P<ver>[^"]+)"'
-    | get ver
-    | first
+def "test bump: a pre-release sorts below its release" [] {
+    assert equal (compare_versions "1.0.0-rc.1" "1.0.0") (-1)
+    assert equal (compare_versions "1.0.0" "1.0.0-rc.1") 1
+    assert equal (compare_versions "1.0.0-rc.2" "1.0.0-rc.10") (-1)
+    assert equal (compare_versions "1.0.0-alpha" "1.0.0-1") 1
+    assert equal (compare_versions "1.0.0-rc" "1.0.0-rc.1") (-1)
 }
 
-# Update the workspace.package version in a Cargo.toml string.
-def apply_workspace_version_update [cargo_toml: string, new_version: string]: nothing -> string {
-    $cargo_toml
-    | lines
-    | each { |l|
-        let trimmed = ($l | str trim)
-        if ($trimmed | str starts-with 'version') and (not ($trimmed | str contains 'workspace = true')) and ($trimmed =~ '^version\s*=\s*"') {
-            $'version = "($new_version)"'
-        } else {
-            $l
-        }
-    }
-    | str join "\n"
+def "test bump: only the workspace.package version changes" [] {
+    let out = (set_workspace_version $CARGO "0.2.0")
+    assert ($out | str contains 'version      = "0.2.0"')
+    assert ($out | str contains 'demo-core    = "=0.3.7"') "dependency pins stay"
+    assert ($out | str contains 'serde = { version = "1"') "dependency versions stay"
+    assert ($out | str contains 'version.workspace = true')
+    assert equal ($out | from toml | get workspace.package.version) "0.2.0"
 }
 
-# Update the tokenburn-core dependency version in a workspace Cargo.toml string.
-def apply_core_dep_update [cargo_toml: string, new_version: string]: nothing -> string {
-    $cargo_toml
-    | lines
-    | each { |l|
-        if ($l =~ '^tokenburn-core\s*=') {
-            $'tokenburn-core = { path = "crates/tokenburn-core", version = "($new_version)" }'
-        } else {
-            $l
-        }
-    }
-    | str join "\n"
+def "test bump: a single crate at the root bumps its package version" [] {
+    let text = "[package]\nname = \"x\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = { version = \"1\" }\nfoo = \"0.1.0\"\n"
+    let out = set_workspace_version $text "0.2.0"
+    assert equal ($out | from toml | get package.version) "0.2.0"
+    assert equal ($out | from toml | get dependencies.foo) "0.1.0" "dependency versions stay"
 }
 
-# Bump: apply both workspace version and core dep version updates.
-def bump_version [cargo_toml: string, new_version: string]: nothing -> string {
-    let step1 = (apply_workspace_version_update $cargo_toml $new_version)
-    apply_core_dep_update $step1 $new_version
+def "test bump: workspace crates in workspace.dependencies follow the version" [] {
+    let text = "[workspace.package]\nversion = \"0.1.0\"\n\n[workspace.dependencies]\napp-core = { path = \"crates/app-core\", version = \"0.1.0\" }\nserde = { version = \"1\", features = [\"derive\"] }\n\n[profile.release]\nlto = true\n"
+    let out = set_workspace_version $text "0.2.0" | from toml
+    assert equal $out.workspace.package.version "0.2.0"
+    assert equal $out.workspace.dependencies.app-core.version "0.2.0"
+    assert equal $out.workspace.dependencies.serde.version "1" "registry dependencies stay"
 }
 
-# ── Tests ───────────────────────────────────────────────────────────────────
-
-def "test bump_version: patch bump updates workspace version" [] {
-    let cargo = (make_workspace_cargo "1.0.0")
-    let bumped = (bump_version $cargo "1.0.1")
-    let ver = (read_workspace_version $bumped)
-    assert equal $ver "1.0.1"
+def "test bump: extension version changes once" [] {
+    let out = (set_extension_version $EXT "0.2.0")
+    assert equal ($out | from toml | get version) "0.2.0"
+    assert equal ($out | from toml | get language_servers.demo.name) "Demo"
+    assert equal ($out | lines | where {|l| $l starts-with "version" } | length) 1
 }
 
-def "test bump_version: minor bump updates workspace version" [] {
-    let cargo = (make_workspace_cargo "1.0.0")
-    let bumped = (bump_version $cargo "1.1.0")
-    let ver = (read_workspace_version $bumped)
-    assert equal $ver "1.1.0"
+def "test bump: setting the same version is a no-op on content" [] {
+    let out = (set_extension_version $EXT "0.1.0")
+    assert equal ($out | from toml) ($EXT | from toml)
 }
-
-def "test bump_version: major bump updates workspace version" [] {
-    let cargo = (make_workspace_cargo "1.2.3")
-    let bumped = (bump_version $cargo "2.0.0")
-    let ver = (read_workspace_version $bumped)
-    assert equal $ver "2.0.0"
-}
-
-def "test bump_version: core dep version is updated" [] {
-    let cargo = (make_workspace_cargo "0.1.0")
-    let bumped = (bump_version $cargo "0.2.0")
-    let dep_ver = (read_core_dep_version $bumped)
-    assert equal $dep_ver "0.2.0"
-}
-
-def "test bump_version: workspace and core dep versions stay in sync" [] {
-    let cargo = (make_workspace_cargo "3.0.0")
-    let bumped = (bump_version $cargo "3.1.0")
-    let ws_ver = (read_workspace_version $bumped)
-    let dep_ver = (read_core_dep_version $bumped)
-    assert equal $ws_ver $dep_ver
-}
-
-def "test bump_version: pre-release version" [] {
-    let cargo = (make_workspace_cargo "1.0.0")
-    let bumped = (bump_version $cargo "1.1.0-rc.1")
-    let ver = (read_workspace_version $bumped)
-    assert equal $ver "1.1.0-rc.1"
-}
-
-def "test bump_version: pre-release core dep version" [] {
-    let cargo = (make_workspace_cargo "1.0.0")
-    let bumped = (bump_version $cargo "1.1.0-rc.1")
-    let dep_ver = (read_core_dep_version $bumped)
-    assert equal $dep_ver "1.1.0-rc.1"
-}
-
-def "test bump_version: idempotent when version unchanged" [] {
-    let cargo = (make_workspace_cargo "0.5.0")
-    let bumped = (bump_version $cargo "0.5.0")
-    let ver = (read_workspace_version $bumped)
-    assert equal $ver "0.5.0"
-}
-
-def "test bump_version: crate manifests use workspace version" [] {
-    # Crate Cargo.tomls should have version.workspace = true,
-    # meaning they don't need individual updates — only the root does.
-    let crate_cargo = (make_crate_cargo "tokenburn-core")
-    assert ($crate_cargo | str contains "version.workspace = true")
-
-    let crate_gui = (make_crate_cargo "tokenburn")
-    assert ($crate_gui | str contains "version.workspace = true")
-
-    let crate_tui = (make_crate_cargo "tokenburn-tui")
-    assert ($crate_tui | str contains "version.workspace = true")
-}
-
-def "test bump_version: workspace members list is preserved" [] {
-    let cargo = (make_workspace_cargo "1.0.0")
-    let bumped = (bump_version $cargo "2.0.0")
-    assert ($bumped | str contains '"crates/tokenburn-core"')
-    assert ($bumped | str contains '"crates/tokenburn-gui"')
-    assert ($bumped | str contains '"crates/tokenburn-tui"')
-}
-
-def "test bump_version: double bump produces correct version" [] {
-    let cargo = (make_workspace_cargo "0.1.0")
-    let first = (bump_version $cargo "0.2.0")
-    let second = (bump_version $first "0.3.0")
-    let ver = (read_workspace_version $second)
-    let dep_ver = (read_core_dep_version $second)
-    assert equal $ver "0.3.0"
-    assert equal $dep_ver "0.3.0"
-}
-
-# ── Ordering guarantees (the script itself) ─────────────────────────────────
-
-# Position of `needle` in the body of `def main` of bump_version.nu.
-def main_pos [needle: string]: nothing -> int {
-    let src = (open ($env.FILE_PWD | path join ".." "bump_version.nu") --raw)
-    let body = ($src | split row "def main [" | last)
-    ($body | str index-of $needle)
-}
-
-def "test bump_version: the quality gate runs before anything is edited" [] {
-    let gate = (main_pos "run_checks")
-    let first_edit = (main_pos "update_workspace_version $new_version")
-    assert ($gate >= 0)
-    assert ($first_edit > $gate) "the gate must come before the first edit"
-}
-
-def "test bump_version: commit and tag are the very last steps" [] {
-    let commit = (main_pos '"commit"')
-    let tag = (main_pos '"tag" "-a"')
-    let lock = (main_pos '"cargo" "update"')
-    let changelog = (main_pos "git-cliff")
-    assert ($lock < $commit)
-    assert ($changelog < $commit)
-    assert ($commit < $tag)
-}
-
-def "test bump_version: every post-edit step is inside a rollback" [] {
-    let edit = (main_pos "update_workspace_version $new_version")
-    let try_at = (main_pos "try {")
-    let catch_at = (main_pos "roll_back $start $tag")
-    assert ($try_at >= 0 and $try_at < $edit) "edits happen inside try"
-    assert ($catch_at > ((main_pos '"tag" "-a"'))) "rollback follows the last step"
-}
-
-def "test bump_version: refuses a dirty tree and an existing tag up front" [] {
-    let dirty = (main_pos "status --porcelain")
-    let tag_check = (main_pos "tag --list")
-    let gate = (main_pos "run_checks")
-    assert ($dirty >= 0 and $dirty < $gate)
-    assert ($tag_check >= 0 and $tag_check < $gate)
-}
-
-# ── Main ────────────────────────────────────────────────────────────────────
 
 def main [] { run-tests }

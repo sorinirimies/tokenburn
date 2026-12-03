@@ -10,7 +10,7 @@ The `installer.nsi` script builds a standard Windows installer (`.exe`) using
 1. Install NSIS: https://nsis.sourceforge.io/Download
 2. Build the binaries:
    ```
-   cargo build --release -p tokenburn -p tokenburn-gui -p tokenburn-web -p tokenburn-tui --target x86_64-pc-windows-msvc
+   cargo build --release -p tokenburn-gui -p tokenburn --target x86_64-pc-windows-msvc
    ```
 3. Replace `@VERSION@` and `@REPO_ROOT_ABS@` in the `.nsi` file (see
    `scripts/ci/package_windows.sh` for how CI does this)
@@ -25,7 +25,7 @@ NSIS resolves every relative path used by `File`, `LicenseData`,
 script's own directory*, not the process's working directory. In CI this
 script is compiled from a versioned copy at `dist\installer_versioned.nsi`
 (see `scripts/ci/package_windows.sh`), so left unhandled, relative paths
-like `LICENSE` or `target\...\release\tokenburn.exe` would be looked up
+like `LICENSE` or `target\...\release\tokenburn-gui.exe` would be looked up
 under `dist\`, where they don't exist.
 
 `installer.nsi` opens with `!cd "@REPO_ROOT_ABS@"`, which
@@ -37,8 +37,12 @@ commands all resolve exactly as if the script were compiled in place.
 
 ## Icon
 
-`packaging\windows\tokenburn.ico` is committed (classic BMP entries at
-16/24/32/48 px, which NSIS' legacy icon loader accepts — it rejects
-PNG-compressed entries). Regenerate every icon asset with
-`just icons`. `package_windows.sh` fails loudly if the file
-is missing rather than shipping a placeholder.
+The installer expects `packaging\windows\tokenburn.ico` to exist at build time.
+See [`tokenburn.ico.txt`](tokenburn.ico.txt) for instructions on providing it.
+
+If no icon is committed, `scripts/ci/package_windows.sh` writes a small
+bundled fallback icon (a pre-built, verified-valid classic 16x16 32bpp ICO,
+embedded as a base64 blob and decoded with `base64 -d`) before invoking
+`makensis`, so the installer build never hard-fails on a missing icon file.
+Replace it with real branded artwork at any time using the same path — the
+fallback is only used when the file is absent.

@@ -2,7 +2,7 @@
 # 43 built-in colour themes: 'T' opens the picker, '[' / ']' cycle.
 # The choice is remembered and shared with the GUI and web dashboard.
 #
-# Runs on the throw-away data from fixture.sh with HOME and the config dir
+# Runs on the throw-away data from fixture.nu with HOME and the config dir
 # redirected into /tmp, so it never reads your real logs or settings.
 
 Output examples/vhs/generated/themes.gif
@@ -15,10 +15,10 @@ Set PlaybackSpeed 1.0
 Set Theme "Catppuccin Mocha"
 
 Hide
-Type 'cargo build -p tokenburn-tui -p tokenburn 2>/dev/null && bash examples/vhs/fixture.sh && echo DONE-$((6*7))'
+Type 'cargo build -p tokenburn-tui -p tokenburn 2>/dev/null && nu examples/vhs/fixture.nu && echo DONE-$((6*7))'
 Enter
 Wait+Screen@300s /DONE-42/
-Type 'eval "$(examples/vhs/fixture.sh env)" && clear'
+Type 'eval "$(nu examples/vhs/fixture.nu env)" && clear'
 Enter
 Type "target/debug/tokenburn-tui --all --daily"
 Enter
