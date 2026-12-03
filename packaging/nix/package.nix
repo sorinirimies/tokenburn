@@ -7,6 +7,8 @@
   rustPlatform,
   pkg-config,
   perl,
+  sqlite,
+  zstd,
   zlib,
   fontconfig,
   libxkbcommon,
@@ -48,7 +50,7 @@ rustPlatform.buildRustPackage {
   ];
 
   nativeBuildInputs = [ pkg-config perl ];
-  buildInputs = [ zlib fontconfig ]
+  buildInputs = [ sqlite zstd zlib fontconfig ]
     ++ lib.optionals stdenv.hostPlatform.isLinux [ libxkbcommon wayland libx11 ];
 
   # The test suite runs in CI; it needs writable homes.
