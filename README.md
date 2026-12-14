@@ -222,7 +222,7 @@ TokenBurn never goes online, so the exchange rates are **fixed estimates** (mark
 | Windows (Scoop) | `scoop bucket add sorinirimies https://github.com/sorinirimies/scoop-bucket`, then `scoop install sorinirimies/tokenburn` |
 | Debian 12+, Ubuntu 22.04+, Pop!_OS, Mint (apt) | add the repository once ([below](#apt-repository)); updates then come with the system |
 | Fedora, openSUSE | the `.rpm` from the [Releases page](https://github.com/sorinirimies/tokenburn/releases/latest) |
-| Arch (AUR) | `paru -S tokenburn-bin` (prebuilt) or `paru -S tokenburn` (built from source) |
+| Arch, EndeavourOS, Manjaro | `yay -S tokenburn` after adding the repository once ([below](#arch-linux)) |
 | Linux (Snap) | `sudo snap install tokenburn --classic` (command line + terminal UI), `tokenburn-web --classic` (web dashboard) |
 | Linux (Flatpak) | `flatpak install flathub io.github.sorinirimies.TokenBurn` (the desktop app) |
 | Nix | `nix run github:sorinirimies/tokenburn` (also `#tokenburn-tui`, `#tokenburn-gui`, `#tokenburn-web`) |
@@ -246,8 +246,6 @@ sudo apt update
 sudo apt install tokenburn tokenburn-tui tokenburn-gui tokenburn-web
 ```
 
-**Arch without the AUR:** every release attaches a `PKGBUILD` (`curl -fsSLO https://github.com/sorinirimies/tokenburn/releases/latest/download/PKGBUILD && makepkg -si`).
-
 **Notes.** The macOS app is ad-hoc signed, not notarised: if macOS refuses to open it, right-click → Open
 once, or run `xattr -dr com.apple.quarantine /Applications/TokenBurn.app`.
 
@@ -257,6 +255,52 @@ in a sandbox that hides exactly those folders from the app, so it would find not
 any other installed program, and Snap asks you to type `--classic` to confirm. TokenBurn only reads those
 files, makes no network calls, and the apt repository gives the same app on Ubuntu without the flag.
 The Flatpak gets read-only access to your home folder for the same reason.
+
+### Arch Linux
+<a id="arch-linux"></a>
+
+Works on Arch, EndeavourOS, Manjaro and CachyOS (x86_64). Prebuilt packages come from the
+[arch-repo](https://github.com/sorinirimies/arch-repo) pacman repository, which repacks each
+release, so `yay`, `paru` and `pacman` find TokenBurn by name and updates come with
+`yay -Syu`. The package installs `tokenburn`, `tokenburn-tui`, `tokenburn-gui` and `tokenburn-web`, the desktop entries and the icons.
+
+**1. Add the repository, once** (safe to run again). bash, zsh or any POSIX `sh`:
+
+```sh
+U=https://github.com/sorinirimies/arch-repo/releases/download/x86_64
+grep -q '^\[sorinirimies\]' /etc/pacman.conf || printf '\n[sorinirimies]\nSigLevel = Optional TrustAll\nServer = %s\n' "$U" | sudo tee -a /etc/pacman.conf >/dev/null
+```
+
+Nushell:
+
+```nu
+let url = "https://github.com/sorinirimies/arch-repo/releases/download/x86_64"
+if not (open --raw /etc/pacman.conf | str contains "[sorinirimies]") {
+    $"\n[sorinirimies]\nSigLevel = Optional TrustAll\nServer = ($url)\n" | ^sudo tee -a /etc/pacman.conf | ignore
+}
+```
+
+**2. Install:**
+
+```sh
+sudo pacman -Syu tokenburn      # or: yay -S tokenburn
+```
+
+**Check it:** `pacman -Si tokenburn` shows `Repository : sorinirimies`.
+
+**Troubleshooting**
+
+| You see | Fix |
+|---|---|
+| `target not found: tokenburn` | Run `sudo pacman -Sy` (or `yay -Syu`) first; check `pacman-conf --repo=sorinirimies Server` prints the URL on one line. |
+| `failed retrieving file … .sig` / `404` | The `SigLevel` line is missing or split over two lines. Open `/etc/pacman.conf` and make the block exactly three lines (`[sorinirimies]`, `SigLevel = Optional TrustAll`, `Server = …`). |
+| `unknown trust` / `invalid or corrupted package` | The repo is not signed yet; keep `SigLevel = Optional TrustAll` until the signed setup is announced in the arch-repo README. |
+| `error: unable to lock database` | Another pacman or yay is running; wait for it, or remove `/var/lib/pacman/db.lck` if none is. |
+
+**Remove:** `sudo pacman -Rns tokenburn`; to drop the repository too, delete the `[sorinirimies]` block from `/etc/pacman.conf`.
+
+The repository is unsigned for now, so the packages are only protected by HTTPS from GitHub.
+Prefer to build it yourself? Use `cargo install` or build from source.
 
 **From source:** `git clone https://github.com/sorinirimies/tokenburn && cd tokenburn && cargo build --workspace --release`.
 No `python3` or `zstd` binary is needed: sqlite and zstd are bundled.
