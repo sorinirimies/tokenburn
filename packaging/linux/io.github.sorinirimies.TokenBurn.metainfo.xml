@@ -21,11 +21,11 @@
   <developer id="io.github.sorinirimies"><name>Sorin Irimies</name></developer>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/sorinirimies/tokenburn/v0.4.5/examples/vhs/generated/gui-wide.png</image>
+      <image>https://media.githubusercontent.com/media/sorinirimies/tokenburn/v0.4.7/examples/vhs/generated/gui-wide.png</image>
       <caption>Tokens and cost by day, tool and project</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/sorinirimies/tokenburn/v0.4.5/examples/vhs/generated/web-wide.png</image>
+      <image>https://media.githubusercontent.com/media/sorinirimies/tokenburn/v0.4.7/examples/vhs/generated/web-wide.png</image>
       <caption>The same report as a web dashboard</caption>
     </screenshot>
   </screenshots>
