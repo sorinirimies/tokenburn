@@ -369,6 +369,17 @@ tokenburn-web ────┘
 | `tokenburn-gui` | Iced: state / message / update / view / features / widgets |
 | `tokenburn-web` | Topcoat: app / pages / api / components / charts / params / data / style |
 
+### macOS CI on Linux
+
+The `test-darling` CI job cross-compiles headless test binaries for Intel macOS with
+`cargo-zigbuild`, then runs them single-threaded under Darling on Ubuntu 24.04.
+The Iced GUI is excluded: AppKit/Metal GUI tests need a real Mac. Known
+Darling-only exclusions, if any, are recorded with reasons in
+[`scripts/ci/darling_skip.toml`](scripts/ci/darling_skip.toml); results and
+build diagnostics are uploaded as `darling-results`. Darling emulates macOS APIs
+on a Linux filesystem and does not cover Apple Silicon or native kernel behavior.
+The full native macOS nightly remains authoritative; release workflows still use macOS.
+
 ### Demo recordings
 
 The GIFs above live in [`examples/vhs/generated/`](examples/vhs/generated) and are stored with **Git LFS** (`git lfs install` once). They are generated from synthetic data (`examples/vhs/fixture.nu`), never from real logs:
