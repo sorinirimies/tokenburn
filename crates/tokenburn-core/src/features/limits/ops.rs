@@ -163,6 +163,9 @@ pub fn check(rows: &[Row], limits: &Limits) -> (Vec<LimitStatus>, Vec<Alert>) {
 
 /// Send each alert as a desktop notification (macOS, Linux, Windows). Best effort:
 /// a missing notification service is not an error. Returns how many were sent.
+/// Without the default `notifications` feature, no notifications are sent and
+/// this returns zero. Alert calculation and the shared alert log are unchanged.
+#[cfg(feature = "notifications")]
 pub fn notify(alerts: &[Alert], money: impl Fn(f64) -> String) -> usize {
     alerts
         .iter()
@@ -175,6 +178,13 @@ pub fn notify(alerts: &[Alert], money: impl Fn(f64) -> String) -> usize {
                 .is_ok()
         })
         .count()
+}
+
+/// With the `notifications` feature disabled, send nothing and return zero.
+/// Alert calculation and the shared alert log are unchanged.
+#[cfg(not(feature = "notifications"))]
+pub fn notify(_alerts: &[Alert], _money: impl Fn(f64) -> String) -> usize {
+    0
 }
 
 /// Read the saved limits, check them against this period's spend, and — when `live`
@@ -379,6 +389,23 @@ mod tests {
         // Garbage in the file is treated as empty.
         std::fs::write(&path, "nope").unwrap();
         assert_eq!(check_at(&rows, &l, now, Some(&path)).1.len(), 1);
+    }
+
+    #[test]
+    fn notify_empty_alerts_sends_nothing() {
+        assert_eq!(notify(&[], |_| panic!("no alerts to format")), 0);
+    }
+
+    #[cfg(not(feature = "notifications"))]
+    #[test]
+    fn notifications_disabled_never_sends_or_formats_alerts() {
+        let alert = Alert {
+            period: Period::Day,
+            level: Level::Over,
+            spent_usd: 11.0,
+            limit_usd: 10.0,
+        };
+        assert_eq!(notify(&[alert], |_| panic!("notifications disabled")), 0);
     }
 
     #[test]

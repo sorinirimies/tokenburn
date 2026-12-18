@@ -373,7 +373,9 @@ tokenburn-web ────┘
 
 The `test-darling` CI job cross-compiles headless test binaries for Intel macOS with
 `cargo-zigbuild`, then runs them single-threaded under Darling on Ubuntu 24.04.
-The Iced GUI is excluded: AppKit/Metal GUI tests need a real Mac. Known
+The Iced GUI is excluded: AppKit/Metal GUI tests need a real Mac. The headless
+build disables default features, including desktop notifications: their Cocoa
+headers require a macOS SDK, and native macOS CI covers that backend. Known
 Darling-only exclusions, if any, are recorded with reasons in
 [`scripts/ci/darling_skip.toml`](scripts/ci/darling_skip.toml); results and
 build diagnostics are uploaded as `darling-results`. Darling emulates macOS APIs

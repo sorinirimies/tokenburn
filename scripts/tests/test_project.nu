@@ -47,4 +47,21 @@ def "test project: the readme of every published crate exists" [] {
     }
 }
 
+# Regression: disabling defaults for Darling must actually remove the Cocoa
+# dependency; ordinary builds of every frontend must still enable notifications.
+def "test project: notifications are default on and independently disableable" [] {
+    let pkgs = packages
+    let core = $pkgs | where name == "tokenburn-core" | first
+    assert ("notifications" in $core.features.default)
+    assert ("dep:notify-rust" in $core.features.notifications)
+    assert (($core.dependencies | where name == "notify-rust" | first).optional)
+    for name in [tokenburn tokenburn-tui tokenburn-gui tokenburn-web] {
+        let p = $pkgs | where name == $name | first
+        assert ("notifications" in $p.features.default) $"($name) enables notifications by default"
+        assert ("tokenburn-core/notifications" in $p.features.notifications) $"($name) forwards notifications"
+        let dep = $p.dependencies | where name == "tokenburn-core" | first
+        assert (not $dep.uses_default_features) $"($name) can disable core notifications"
+    }
+}
+
 def main [] { run-tests }

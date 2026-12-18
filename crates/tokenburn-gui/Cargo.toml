@@ -19,6 +19,10 @@ path = "src/lib.rs"
 name = "tokenburn-gui"
 path = "src/main.rs"
 
+[features]
+default = ["notifications"]
+notifications = ["tokenburn-core/notifications"]
+
 [dependencies]
 tokenburn-core     = { workspace = true }
 iced               = { workspace = true }

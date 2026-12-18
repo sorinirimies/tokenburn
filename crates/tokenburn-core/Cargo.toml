@@ -11,6 +11,10 @@ readme = "README.md"
 categories = ["development-tools", "command-line-utilities"]
 keywords = ["ai", "tokens", "usage", "cost", "llm"]
 
+[features]
+default = ["notifications"]
+notifications = ["dep:notify-rust"]
+
 [dependencies]
 serde      = { workspace = true }
 serde_json = { workspace = true }
@@ -21,4 +25,4 @@ rusqlite   = { workspace = true }
 zstd       = { workspace = true }
 tracing    = { workspace = true }
 tempfile   = { workspace = true }   # atomic settings writes
-notify-rust = { workspace = true }  # desktop notifications (macOS, Linux, Windows)
+notify-rust = { workspace = true, optional = true }  # desktop notifications (macOS, Linux, Windows)

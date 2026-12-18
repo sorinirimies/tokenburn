@@ -8,6 +8,16 @@ GUI (`tokenburn-gui`).
 
 No network access — everything is read from local files.
 
+## Notifications feature
+
+The default `notifications` feature sends desktop spending-limit alerts via
+`notify-rust`. For headless builds without a macOS SDK (such as Darling CI),
+`--no-default-features` removes that dependency. `notify_alerts` then sends
+nothing and returns zero; limit calculation and shared alert-log writes still
+occur, so do not run such a build against a real user's alert log if a normal
+front-end should send those alerts later. The CLI, TUI, GUI and web packages
+forward this feature by default.
+
 ## Themes and settings
 
 `features/theme/` holds the 43 shared palettes (`AppTheme`: background, surface, border, selection,

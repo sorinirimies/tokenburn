@@ -68,7 +68,8 @@ export def package_scope [package: list<string>]: nothing -> list<string> {
 
 def "main build" [--target: string = "x86_64-apple-darwin", --package: list<string> = []] {
     let scope = package_scope $package
-    let r = ^cargo zigbuild --target $target --tests --message-format=json ...$scope | complete
+    # The notification backend needs Cocoa SDK headers; real macOS CI tests it.
+    let r = ^cargo zigbuild --target $target --tests --no-default-features --message-format=json ...$scope | complete
     if $r.exit_code != 0 {
         print -e $r.stderr
         error make --unspanned { msg: $"cargo zigbuild failed with exit code ($r.exit_code)" }
