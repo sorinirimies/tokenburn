@@ -87,6 +87,9 @@ jobs:
       - name: Map host workspace into Darling
         run: nu scripts/ci/darling_tests.nu map
       - name: Cross-compile macOS tests
+        env:
+          # CoreFoundation is supplied by Darling; Linux has no Apple SDK.
+          RUSTFLAGS: "-F /usr/libexec/darling/System/Library/Frameworks"
         run: nu scripts/ci/darling_tests.nu build-to-files
       - name: Start Darling
         timeout-minutes: 3
