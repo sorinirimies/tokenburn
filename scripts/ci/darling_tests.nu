@@ -72,6 +72,7 @@ def "main build" [--target: string = "x86_64-apple-darwin", --package: list<stri
     let r = ^cargo zigbuild --target $target --tests --no-default-features --message-format=json ...$scope | complete
     if $r.exit_code != 0 {
         print -e $r.stderr
+        $r.stdout | lines | where {|l| $l starts-with "{" } | each {|l| $l | from json } | where {|m| $m.reason? == "compiler-message" } | each {|m| print -e ($m.message.rendered? | default "") }
         error make --unspanned { msg: $"cargo zigbuild failed with exit code ($r.exit_code)" }
     }
     test_executables ($r.stdout | lines) | each {|e| print $e }
