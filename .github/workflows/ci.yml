@@ -58,59 +58,6 @@ jobs:
       - name: cargo test --workspace
         run: cargo test --workspace --all-features
 
-  # Fast x86_64 macOS feedback; the native macOS nightly remains authoritative.
-  test-darling:
-    name: test-darling (macOS x86_64 via Darling)
-    runs-on: ubuntu-24.04 # Darling's debs require Ubuntu noble
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: darling-x86_64-apple-darwin
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.14.1
-      - uses: taiki-e/install-action@cargo-zigbuild
-      - uses: hustcer/setup-nu@v3
-        with:
-          version: "0.116.1"
-      - name: Allow unprivileged user namespaces
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Install Darling
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: nu scripts/ci/darling_tests.nu install
-      - name: Map host workspace into Darling
-        run: nu scripts/ci/darling_tests.nu map
-      - name: Cross-compile macOS tests
-        env:
-          # CoreFoundation is supplied by Darling; Linux has no Apple SDK.
-          RUSTFLAGS: "-F /usr/libexec/darling/System/Library/Frameworks"
-        run: nu scripts/ci/darling_tests.nu build-to-files
-      - name: Start Darling
-        timeout-minutes: 3
-        run: nu scripts/ci/darling_tests.nu smoke
-      - name: Run macOS tests under Darling
-        timeout-minutes: 30
-        run: nu scripts/ci/darling_tests.nu run-from-files
-      - name: Stop Darling
-        if: always()
-        run: nu scripts/ci/darling_tests.nu shutdown
-      - name: Runner diagnostics
-        if: always()
-        run: nu scripts/ci/darling_tests.nu diagnostics
-      - name: Upload Darling results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: darling-results
-          path: darling-trial/
-          if-no-files-found: warn
-
   # The Linux release binaries are static musl ones (any distro); skipped when
   # scripts/project.nu sets LINUX to "gnu".
   musl:

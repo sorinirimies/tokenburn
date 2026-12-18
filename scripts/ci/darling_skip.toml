@@ -1,8 +1,0 @@
-# Darling-only failures go here, with a reason and a native macOS comparison.
-# [[skip]] entries use libtest substring matching:
-# test = "test_name"
-# why = "Darling limitation"
-# [[skip_binary]] entries use unique artifact names without the Cargo hash:
-# name = "binary_name"
-# why = "Darling limitation"
-# No skips until a Darling-only failure is observed.

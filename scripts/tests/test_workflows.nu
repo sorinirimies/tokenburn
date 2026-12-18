@@ -148,6 +148,17 @@ def "test workflows: justfile recipes run in nushell" [] {
     assert not ($just =~ '#!/usr/bin/env (sh|bash)') "no sh/bash shebang recipes"
 }
 
+# Regression: every crate needs CoreFoundation, so the SDK-less Darling job cannot link.
+def "test workflows: macOS tests use the native nightly instead of Darling" [] {
+    let ci = open (root | path join .github workflows ci.yml)
+    assert (($ci.jobs | get -o test-darling) == null)
+    let macos = open (root | path join .github workflows macos.yml)
+    assert equal $macos.jobs.test.runs-on "macos-latest"
+    assert (($macos.on | get -o schedule | default []) | is-not-empty)
+    assert ("workflow_dispatch" in ($macos.on | columns))
+    assert (($macos.jobs.test.steps | get -o run | default []) | any {|r| $r == "cargo test --workspace --all-features" })
+}
+
 def "test workflows: private repos test macOS and Windows on demand" [] {
     let ci = open (root | path join ".github" "workflows" "ci.yml")
     assert equal $ci.jobs.test.if '${{ !github.event.repository.private || inputs.full_matrix }}'

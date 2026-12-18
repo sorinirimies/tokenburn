@@ -369,18 +369,14 @@ tokenburn-web ────┘
 | `tokenburn-gui` | Iced: state / message / update / view / features / widgets |
 | `tokenburn-web` | Topcoat: app / pages / api / components / charts / params / data / style |
 
-### macOS CI on Linux
+### macOS testing
 
-The `test-darling` CI job cross-compiles headless test binaries for Intel macOS with
-`cargo-zigbuild`, then runs them single-threaded under Darling on Ubuntu 24.04.
-The Iced GUI is excluded: AppKit/Metal GUI tests need a real Mac. The headless
-build disables default features, including desktop notifications: their Cocoa
-headers require a macOS SDK, and native macOS CI covers that backend. Known
-Darling-only exclusions, if any, are recorded with reasons in
-[`scripts/ci/darling_skip.toml`](scripts/ci/darling_skip.toml); results and
-build diagnostics are uploaded as `darling-results`. Darling emulates macOS APIs
-on a Linux filesystem and does not cover Apple Silicon or native kernel behavior.
-The full native macOS nightly remains authoritative; release workflows still use macOS.
+The native macOS nightly (also manually dispatchable) runs the full workspace with
+all features. Releases still build on macOS. A Darling-on-Linux trial was removed:
+every workspace crate depends on `chrono` → `iana-time-zone` →
+`core-foundation-sys`, which links CoreFoundation even with notifications disabled.
+No existing crate test target avoids that Apple framework, and Zig on Linux has no
+macOS SDK. Skipping binary or GUI tests alone cannot fix the link.
 
 ### Demo recordings
 

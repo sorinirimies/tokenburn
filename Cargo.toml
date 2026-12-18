@@ -58,7 +58,7 @@ topcoat      = "0.10"
 tokio        = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "signal"] }
 
 # Internal crates
-# Frontends forward the default notification feature, so headless CI can disable it.
+# Frontends forward the default notification feature, so headless builds can disable it.
 tokenburn-core = { path = "crates/tokenburn-core", version = "0.4.7", default-features = false }
 
 [profile.dev]

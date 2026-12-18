@@ -47,8 +47,7 @@ def "test project: the readme of every published crate exists" [] {
     }
 }
 
-# Regression: disabling defaults for Darling must actually remove the Cocoa
-# dependency; ordinary builds of every frontend must still enable notifications.
+# Ordinary builds of every frontend enable notifications; headless builds can disable them.
 def "test project: notifications are default on and independently disableable" [] {
     let pkgs = packages
     let core = $pkgs | where name == "tokenburn-core" | first
