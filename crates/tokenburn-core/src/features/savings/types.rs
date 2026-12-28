@@ -253,7 +253,7 @@ impl Savings {
     /// (`saved / (spent + saved)`), `None` when both are zero.
     pub fn percent_of_would_be(&self, spent_usd: f64) -> Option<f64> {
         let would_be = spent_usd + self.usd;
-        (would_be > 0.0).then(|| self.usd / would_be)
+        (would_be > 0.0).then_some(self.usd / would_be)
     }
 }
 
@@ -276,6 +276,14 @@ pub(crate) fn usd_for(tokens: u64, price_per_mtok: f64) -> f64 {
 /// that cannot double the prompt-cache saving.
 pub(crate) fn diet_usd(tokens: u64, price_per_mtok: f64) -> f64 {
     usd_for(tokens, price_per_mtok) * CACHE_READ_PRICE_RATIO
+}
+
+/// What was saved in one chart bucket (a minute, hour, day or month).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BucketSavings {
+    /// The bucket label, the same string the chart and report use.
+    pub label: String,
+    pub savings: Savings,
 }
 
 #[cfg(test)]
@@ -358,12 +366,4 @@ mod tests {
             assert!(!src.label().is_empty() && !src.event_noun().is_empty());
         }
     }
-}
-
-/// What was saved in one chart bucket (a minute, hour, day or month).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BucketSavings {
-    /// The bucket label, the same string the chart and report use.
-    pub label: String,
-    pub savings: Savings,
 }
